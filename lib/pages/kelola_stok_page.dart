@@ -1,4 +1,5 @@
 
+
 import 'package:flutter/material.dart';
 
 import '../database/database_helper.dart';
@@ -31,10 +32,12 @@ class _KelolaStokPageState extends State<KelolaStokPage> {
   String _formatRupiah(dynamic angka) {
     final nilai = (angka as num).toInt();
     final teks = nilai.toString();
+
     final hasil = teks.replaceAllMapped(
       RegExp(r'\B(?=(\d{3})+(?!\d))'),
       (match) => '.',
     );
+
     return 'Rp $hasil';
   }
 
@@ -42,6 +45,7 @@ class _KelolaStokPageState extends State<KelolaStokPage> {
     setState(() {
       _muatProduk();
     });
+
     await _produkFuture;
   }
 
@@ -89,7 +93,7 @@ class _KelolaStokPageState extends State<KelolaStokPage> {
                     const SizedBox(height: 8),
 
                     DropdownButtonFormField<String>(
-                      value: jenis,
+                      initialValue: jenis,
                       decoration: const InputDecoration(
                         border: OutlineInputBorder(),
                       ),
@@ -174,9 +178,11 @@ class _KelolaStokPageState extends State<KelolaStokPage> {
                         (jenis == 'Penyesuaian'
                             ? jumlah < 0
                             : jumlah <= 0)) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      ScaffoldMessenger.of(dialogContext).showSnackBar(
                         const SnackBar(
-                          content: Text('Masukkan jumlah stok yang valid.'),
+                          content: Text(
+                            'Masukkan jumlah stok yang valid.',
+                          ),
                         ),
                       );
                       return;
@@ -409,9 +415,7 @@ class _KelolaStokPageState extends State<KelolaStokPage> {
                                   Text(
                                     '$stok item',
                                     style: TextStyle(
-                                      color: rendah
-                                          ? Colors.red
-                                          : cokelat,
+                                      color: rendah ? Colors.red : cokelat,
                                       fontSize: 18,
                                       fontWeight: FontWeight.bold,
                                     ),

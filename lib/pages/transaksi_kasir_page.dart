@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import '../database/database_helper.dart';
+import '../helpers/struk_helper.dart';
 
 class TransaksiKasirPage extends StatefulWidget {
   const TransaksiKasirPage({super.key});
@@ -87,11 +88,11 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
         'Naza',
       ];
 
-      // Tambahkan empat nama awal jika belum ada.
       for (int i = 0; i < daftarAwal.length; i++) {
         final kode = 'BC-KSR-${(i + 1).toString().padLeft(3, '0')}';
 
-        final dataLama = await DatabaseHelper.instance.getKaryawan();
+        final dataLama =
+            await DatabaseHelper.instance.getKaryawan();
 
         final sudahAda = dataLama.any(
           (item) => item['kode_karyawan'] == kode,
@@ -115,7 +116,6 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
       setState(() {
         _karyawan = data;
 
-        // Pilih kasir pertama jika belum ada kasir yang dipilih.
         if (_idKaryawanAktif == null && _karyawan.isNotEmpty) {
           _idKaryawanAktif = _karyawan.first['id'] as int;
         }
@@ -194,7 +194,8 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
         return;
       }
 
-      final kode = 'BC-KSR-${DateTime.now().millisecondsSinceEpoch}';
+      final kode =
+          'BC-KSR-${DateTime.now().millisecondsSinceEpoch}';
 
       await DatabaseHelper.instance.insertKaryawan({
         'kode_karyawan': kode,
@@ -208,7 +209,6 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
 
       if (!mounted) return;
 
-      // Pilih kasir yang baru ditambahkan.
       final kasirBaru = _karyawan.firstWhere(
         (item) =>
             item['nama_karyawan'].toString().toLowerCase() ==
@@ -262,8 +262,8 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
 
   List<Map<String, dynamic>> get _produkTampil {
     return _produk.where((produk) {
-      final cocokKategori = _kategori == 'Semua' ||
-          produk['kategori'] == _kategori;
+      final cocokKategori =
+          _kategori == 'Semua' || produk['kategori'] == _kategori;
 
       final nama =
           produk['nama_produk'].toString().toLowerCase();
@@ -492,8 +492,37 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                },
                 child: const Text('Selesai'),
+              ),
+              ElevatedButton.icon(
+                onPressed: () async {
+                  Navigator.pop(dialogContext);
+
+                  try {
+                    await StrukHelper.cetakStruk(
+                      nomorFaktur: nomorFaktur,
+                      tanggal: sekarang,
+                      namaKasir: namaKasir,
+                      detail: detail,
+                      total: total,
+                      metode: metode,
+                      nominalBayar: nominalBayar,
+                    );
+                  } catch (e) {
+                    if (mounted) {
+                      _pesan('Gagal membuka cetak struk: $e');
+                    }
+                  }
+                },
+                icon: const Icon(Icons.print),
+                label: const Text('Cetak Struk'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: brown,
+                  foregroundColor: Colors.white,
+                ),
               ),
             ],
           );
@@ -709,7 +738,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<int>(
-                          value: _idKaryawanAktif,
+                          initialValue: _idKaryawanAktif,
                           isExpanded: true,
                           decoration: InputDecoration(
                             labelText: 'Nama Kasir',
@@ -1032,7 +1061,7 @@ class _DialogPembayaranState extends State<_DialogPembayaran> {
             const Text('Metode Pembayaran'),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
-              value: _metode,
+              initialValue: _metode,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
               ),

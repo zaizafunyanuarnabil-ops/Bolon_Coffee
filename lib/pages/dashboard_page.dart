@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 import 'kelola_produk_page.dart';
@@ -17,7 +18,6 @@ class DashboardPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: cream,
-
       appBar: AppBar(
         backgroundColor: cream,
         elevation: 0,
@@ -46,14 +46,11 @@ class DashboardPage extends StatelessWidget {
           ),
         ],
       ),
-
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-
             const Text(
               'Selamat Datang!',
               style: TextStyle(
@@ -62,9 +59,7 @@ class DashboardPage extends StatelessWidget {
                 color: darkBrown,
               ),
             ),
-
             const SizedBox(height: 5),
-
             const Text(
               'Kelola coffee shop kamu dengan mudah.',
               style: TextStyle(
@@ -72,7 +67,6 @@ class DashboardPage extends StatelessWidget {
                 color: Colors.brown,
               ),
             ),
-
             const SizedBox(height: 25),
 
             // BANNER UTAMA
@@ -83,7 +77,6 @@ class DashboardPage extends StatelessWidget {
                 color: brown,
                 borderRadius: BorderRadius.circular(20),
               ),
-
               child: const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -92,9 +85,7 @@ class DashboardPage extends StatelessWidget {
                     color: Colors.white,
                     size: 40,
                   ),
-
                   SizedBox(height: 15),
-
                   Text(
                     'BOLON COFFEE',
                     style: TextStyle(
@@ -104,9 +95,7 @@ class DashboardPage extends StatelessWidget {
                       letterSpacing: 1,
                     ),
                   ),
-
                   SizedBox(height: 5),
-
                   Text(
                     'Fresh Coffee, Fresh Mood!',
                     style: TextStyle(
@@ -117,7 +106,6 @@ class DashboardPage extends StatelessWidget {
                 ],
               ),
             ),
-
             const SizedBox(height: 25),
 
             // RINGKASAN
@@ -129,9 +117,7 @@ class DashboardPage extends StatelessWidget {
                 color: darkBrown,
               ),
             ),
-
             const SizedBox(height: 15),
-
             Row(
               children: [
                 Expanded(
@@ -141,9 +127,7 @@ class DashboardPage extends StatelessWidget {
                     Icons.payments_outlined,
                   ),
                 ),
-
                 const SizedBox(width: 12),
-
                 Expanded(
                   child: _statCard(
                     'Transaksi',
@@ -153,7 +137,6 @@ class DashboardPage extends StatelessWidget {
                 ),
               ],
             ),
-
             const SizedBox(height: 25),
 
             // MENU UTAMA
@@ -165,9 +148,7 @@ class DashboardPage extends StatelessWidget {
                 color: darkBrown,
               ),
             ),
-
             const SizedBox(height: 15),
-
             GridView.count(
               crossAxisCount: 2,
               shrinkWrap: true,
@@ -175,32 +156,27 @@ class DashboardPage extends StatelessWidget {
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
               childAspectRatio: 1.25,
-
               children: [
                 _menuCard(
                   context,
                   'Transaksi Kasir',
                   Icons.point_of_sale_rounded,
                 ),
-
                 _menuCard(
                   context,
                   'Kelola Produk',
                   Icons.coffee_outlined,
                 ),
-
                 _menuCard(
                   context,
                   'Kelola Stok',
                   Icons.inventory_2_outlined,
                 ),
-
                 _menuCard(
                   context,
                   'Riwayat Transaksi',
                   Icons.history_rounded,
                 ),
-
                 _menuCard(
                   context,
                   'Laporan Penjualan',
@@ -208,9 +184,7 @@ class DashboardPage extends StatelessWidget {
                 ),
               ],
             ),
-
             const SizedBox(height: 25),
-
             const Center(
               child: Text(
                 'BOLON COFFEE © 2026',
@@ -234,26 +208,22 @@ class DashboardPage extends StatelessWidget {
   ) {
     return Container(
       padding: const EdgeInsets.all(16),
-
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.brown.withOpacity(0.08),
+            color: Colors.brown.withValues(alpha: 0.08),
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
         ],
       ),
-
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, color: brown, size: 28),
-
           const SizedBox(height: 12),
-
           Text(
             title,
             style: const TextStyle(
@@ -261,9 +231,7 @@ class DashboardPage extends StatelessWidget {
               fontSize: 12,
             ),
           ),
-
           const SizedBox(height: 5),
-
           Text(
             value,
             style: const TextStyle(
@@ -285,9 +253,7 @@ class DashboardPage extends StatelessWidget {
   ) {
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-
       onTap: () {
-
         if (title == 'Transaksi Kasir') {
           Navigator.push(
             context,
@@ -295,7 +261,6 @@ class DashboardPage extends StatelessWidget {
               builder: (context) => const TransaksiKasirPage(),
             ),
           );
-
         } else if (title == 'Kelola Produk') {
           Navigator.push(
             context,
@@ -303,7 +268,6 @@ class DashboardPage extends StatelessWidget {
               builder: (context) => const KelolaProdukPage(),
             ),
           );
-
         } else if (title == 'Kelola Stok') {
           Navigator.push(
             context,
@@ -311,7 +275,6 @@ class DashboardPage extends StatelessWidget {
               builder: (context) => const KelolaStokPage(),
             ),
           );
-
         } else if (title == 'Riwayat Transaksi') {
           Navigator.push(
             context,
@@ -319,7 +282,6 @@ class DashboardPage extends StatelessWidget {
               builder: (context) => const RiwayatTransaksiPage(),
             ),
           );
-
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -328,22 +290,19 @@ class DashboardPage extends StatelessWidget {
           );
         }
       },
-
       child: Container(
         padding: const EdgeInsets.all(15),
-
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
-              color: Colors.brown.withOpacity(0.08),
+              color: Colors.brown.withValues(alpha: 0.08),
               blurRadius: 8,
               offset: const Offset(0, 3),
             ),
           ],
         ),
-
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -352,9 +311,7 @@ class DashboardPage extends StatelessWidget {
               color: brown,
               size: 35,
             ),
-
             const SizedBox(height: 10),
-
             Text(
               title,
               textAlign: TextAlign.center,

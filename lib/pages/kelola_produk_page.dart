@@ -1,4 +1,5 @@
 
+
 import 'package:flutter/material.dart';
 import '../database/database_helper.dart';
 
@@ -133,13 +134,13 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
                         const SizedBox(height: 12),
 
                         DropdownButtonFormField<String>(
-                          value: kategori,
+                          initialValue: kategori,
                           decoration: const InputDecoration(
                             labelText: 'Kategori',
                             border: OutlineInputBorder(),
                           ),
                           items: kategoriList.map((item) {
-                            return DropdownMenuItem(
+                            return DropdownMenuItem<String>(
                               value: item,
                               child: Text(item),
                             );
@@ -243,9 +244,13 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
                         );
                       }
 
-                      if (!mounted) return;
+                      // Pastikan dialog masih aktif sebelum ditutup.
+                      if (!dialogContext.mounted) return;
 
                       Navigator.pop(dialogContext);
+
+                      // Pastikan halaman masih aktif sebelum memakai context.
+                      if (!mounted) return;
 
                       tampilkanPesan(
                         produk == null
@@ -255,6 +260,8 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
 
                       await muatProduk();
                     } catch (e) {
+                      if (!mounted) return;
+
                       tampilkanPesan(
                         'Gagal menyimpan produk. Pastikan kode produk tidak sama.',
                       );
@@ -326,7 +333,7 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
   Future<void> hapusProduk(Map<String, dynamic> produk) async {
     final konfirmasi = await showDialog<bool>(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Hapus Produk'),
           content: Text(
@@ -334,7 +341,7 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Batal'),
             ),
             ElevatedButton(
@@ -342,7 +349,7 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
                 backgroundColor: Colors.red,
                 foregroundColor: Colors.white,
               ),
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: () => Navigator.pop(dialogContext, true),
               child: const Text('Hapus'),
             ),
           ],
@@ -350,12 +357,19 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
       },
     );
 
+    if (!mounted) return;
+
     if (konfirmasi == true) {
       try {
         await dbHelper.deleteProduk(produk['id'] as int);
+
+        if (!mounted) return;
+
         tampilkanPesan('Produk berhasil dihapus.');
         await muatProduk();
       } catch (e) {
+        if (!mounted) return;
+
         tampilkanPesan('Gagal menghapus produk: $e');
       }
     }
