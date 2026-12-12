@@ -1,6 +1,6 @@
-
-
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import '../database/database_helper.dart';
 import '../helpers/struk_helper.dart';
 
@@ -18,13 +18,16 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
 
   List<Map<String, dynamic>> _produk = [];
   List<Map<String, dynamic>> _karyawan = [];
+  List<Map<String, dynamic>> _member = [];
 
   final Map<int, Map<String, dynamic>> _keranjang = {};
 
   int? _idKaryawanAktif;
+  int? _idMemberAktif;
 
   bool _loading = true;
   bool _menyimpan = false;
+
   String _kategori = 'Semua';
   String _pencarian = '';
 
@@ -46,6 +49,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
     super.initState();
     _muatProduk();
     _muatKaryawan();
+    _muatMember();
   }
 
   @override
@@ -55,7 +59,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
   }
 
   // =========================
-  // MEMUAT PRODUK
+  // MEMUAT DATA
   // =========================
 
   Future<void> _muatProduk() async {
@@ -75,21 +79,13 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
     }
   }
 
-  // =========================
-  // MEMUAT KASIR
-  // =========================
-
   Future<void> _muatKaryawan() async {
     try {
-      final daftarAwal = [
-        'Ela',
-        'Aulia',
-        'Nabilah',
-        'Naza',
-      ];
+      final daftarAwal = ['Ela', 'Aulia', 'Nabilah', 'Naza'];
 
       for (int i = 0; i < daftarAwal.length; i++) {
-        final kode = 'BC-KSR-${(i + 1).toString().padLeft(3, '0')}';
+        final kode =
+            'BC-KSR-${(i + 1).toString().padLeft(3, '0')}';
 
         final dataLama =
             await DatabaseHelper.instance.getKaryawan();
@@ -116,8 +112,8 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
       setState(() {
         _karyawan = data;
 
-        if (_idKaryawanAktif == null && _karyawan.isNotEmpty) {
-          _idKaryawanAktif = _karyawan.first['id'] as int;
+        if (_idKaryawanAktif == null && data.isNotEmpty) {
+          _idKaryawanAktif = data.first['id'] as int;
         }
       });
     } catch (e) {
@@ -126,8 +122,212 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
     }
   }
 
+  Future<void> _muatMember() async {
+    try {
+      final data = await DatabaseHelper.instance.getMember();
+
+      if (!mounted) return;
+
+      setState(() {
+        _member = data;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      _pesan('Gagal memuat data member: $e');
+    }
+  }
+
   // =========================
-  // TAMBAH KASIR BARU
+  // PILIH MEMBER DENGAN PENCARIAN
+  // =========================
+
+  Future<void> _pilihMember() async {
+    final controller = TextEditingController();
+
+    final hasil = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final kata = controller.text.toLowerCase().trim();
+
+            final memberTampil = _member.where((member) {
+              final nama =
+                  member['nama_pelanggan'].toString().toLowerCase();
+
+              final kode =
+                  member['kode_member'].toString().toLowerCase();
+
+              return nama.contains(kata) || kode.contains(kata);
+            }).toList();
+
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              title: const Text(
+                'Pilih Pelanggan / Member',
+                style: TextStyle(
+                  color: darkBrown,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              content: SizedBox(
+                width: 400,
+                height: 430,
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: controller,
+                      autofocus: true,
+                      onChanged: (_) {
+                        setDialogState(() {});
+                      },
+                      decoration: InputDecoration(
+                        hintText: 'Cari nama atau kode member...',
+                        prefixIcon: const Icon(
+                          Icons.search,
+                          color: brown,
+                        ),
+                        filled: true,
+                        fillColor: cream,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // PELANGGAN UMUM
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const CircleAvatar(
+                        backgroundColor: Colors.grey,
+                        child: Icon(
+                          Icons.person_outline,
+                          color: Colors.white,
+                        ),
+                      ),
+                      title: const Text(
+                        'Pelanggan Umum',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      subtitle: const Text('Non-member'),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios,
+                        size: 16,
+                      ),
+                      onTap: () {
+                        Navigator.pop(
+                          dialogContext,
+                          {'id': null},
+                        );
+                      },
+                    ),
+
+                    const Divider(),
+
+                    // DAFTAR MEMBER
+                    Expanded(
+                      child: memberTampil.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'Member tidak ditemukan.',
+                                style: TextStyle(
+                                  color: Colors.grey,
+                                ),
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: memberTampil.length,
+                              itemBuilder: (context, index) {
+                                final member = memberTampil[index];
+
+                                return ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const CircleAvatar(
+                                    backgroundColor: cream,
+                                    child: Icon(
+                                      Icons.card_membership,
+                                      color: brown,
+                                    ),
+                                  ),
+                                  title: Text(
+                                    member['nama_pelanggan'].toString(),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    'Kode: ${member['kode_member']}',
+                                  ),
+                                  trailing: const Icon(
+                                    Icons.chevron_right,
+                                    color: brown,
+                                  ),
+                                  onTap: () {
+                                    Navigator.pop(
+                                      dialogContext,
+                                      {
+                                        'id': member['id'],
+                                      },
+                                    );
+                                  },
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text('Batal'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    controller.dispose();
+
+    // Jika dialog dibatalkan, pilihan sebelumnya tidak berubah.
+    if (hasil == null || !mounted) return;
+
+    setState(() {
+      _idMemberAktif = hasil['id'] as int?;
+    });
+  }
+
+  // MENAMPILKAN MEMBER YANG SEDANG DIPILIH
+  String get _labelMemberAktif {
+    if (_idMemberAktif == null) {
+      return 'Pelanggan Umum (Non-member)';
+    }
+
+    final daftar = _member.where(
+      (item) => item['id'] == _idMemberAktif,
+    );
+
+    if (daftar.isEmpty) {
+      return 'Pilih pelanggan';
+    }
+
+    final member = daftar.first;
+
+    return '${member['nama_pelanggan']} - ${member['kode_member']}';
+  }
+
+  // =========================
+  // TAMBAH KASIR
   // =========================
 
   Future<void> _tambahKasir() async {
@@ -164,9 +364,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
               ),
               onPressed: () {
                 final value = controller.text.trim();
-
                 if (value.isEmpty) return;
-
                 Navigator.pop(dialogContext, value);
               },
               child: const Text('Simpan'),
@@ -227,7 +425,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
   }
 
   // =========================
-  // FORMAT RUPIAH
+  // FORMAT DAN PERHITUNGAN
   // =========================
 
   String _rupiah(num angka) {
@@ -249,15 +447,12 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
   }
 
   double get _totalBelanja {
-    return _keranjang.values.fold(
-      0.0,
-      (total, item) {
-        final harga =
-            (item['produk']['harga_jual'] as num).toDouble();
+    return _keranjang.values.fold(0.0, (total, item) {
+      final harga =
+          (item['produk']['harga_jual'] as num).toDouble();
 
-        return total + harga * (item['jumlah'] as int);
-      },
-    );
+      return total + harga * (item['jumlah'] as int);
+    });
   }
 
   List<Map<String, dynamic>> get _produkTampil {
@@ -265,12 +460,8 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
       final cocokKategori =
           _kategori == 'Semua' || produk['kategori'] == _kategori;
 
-      final nama =
-          produk['nama_produk'].toString().toLowerCase();
-
-      final kode =
-          produk['kode_produk'].toString().toLowerCase();
-
+      final nama = produk['nama_produk'].toString().toLowerCase();
+      final kode = produk['kode_produk'].toString().toLowerCase();
       final kata = _pencarian.toLowerCase();
 
       return cocokKategori &&
@@ -285,13 +476,12 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
   }
 
   // =========================
-  // MEMILIH PRODUK
+  // KERANJANG
   // =========================
 
   void _tambahProduk(Map<String, dynamic> produk) {
     final id = produk['id'] as int;
     final stok = produk['stok'] as int;
-
     final jumlah = _keranjang[id]?['jumlah'] as int? ?? 0;
 
     if (stok <= jumlah) {
@@ -336,7 +526,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
   }
 
   // =========================
-  // PROSES PEMBAYARAN
+  // PEMBAYARAN
   // =========================
 
   Future<void> _prosesPembayaran() async {
@@ -396,6 +586,12 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
 
     final namaKasir = kasirTerpilih['nama_karyawan'].toString();
 
+    final memberTerpilih = _idMemberAktif == null
+        ? null
+        : _member.firstWhere(
+            (item) => item['id'] == _idMemberAktif,
+          );
+
     setState(() => _menyimpan = true);
 
     final sekarang = DateTime.now();
@@ -412,9 +608,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
     final detail = _keranjang.values.map((item) {
       final produk = item['produk'];
       final jumlah = item['jumlah'] as int;
-
-      final harga =
-          (produk['harga_jual'] as num).toDouble();
+      final harga = (produk['harga_jual'] as num).toDouble();
 
       return {
         'id_produk': produk['id'],
@@ -429,6 +623,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
       'nomor_faktur': nomorFaktur,
       'tanggal_transaksi': sekarang.toIso8601String(),
       'id_karyawan': _idKaryawanAktif,
+      'id_pelanggan': _idMemberAktif,
       'subtotal': total,
       'diskon': 0,
       'total': total,
@@ -456,21 +651,56 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
 
       if (!mounted) return;
 
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) {
-          return AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-            ),
-            icon: const Icon(
-              Icons.check_circle,
-              color: Colors.green,
-              size: 55,
-            ),
-            title: const Text('Transaksi Berhasil!'),
-            content: Column(
+      _tampilkanTransaksiBerhasil(
+        nomorFaktur: nomorFaktur,
+        tanggal: sekarang,
+        namaKasir: namaKasir,
+        detail: detail,
+        total: total,
+        metode: metode,
+        nominalBayar: nominalBayar,
+        member: memberTerpilih,
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _menyimpan = false);
+      _pesan('Transaksi gagal: $e');
+
+      await _muatProduk();
+    }
+  }
+
+  // =========================
+  // DIALOG TRANSAKSI BERHASIL
+  // =========================
+
+  void _tampilkanTransaksiBerhasil({
+    required String nomorFaktur,
+    required DateTime tanggal,
+    required String namaKasir,
+    required List<Map<String, dynamic>> detail,
+    required double total,
+    required String metode,
+    required double nominalBayar,
+    Map<String, dynamic>? member,
+  }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          icon: const Icon(
+            Icons.check_circle,
+            color: Colors.green,
+            size: 55,
+          ),
+          title: const Text('Transaksi Berhasil!'),
+          content: SingleChildScrollView(
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text('Nomor Faktur'),
@@ -483,6 +713,20 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                 ),
                 const SizedBox(height: 15),
                 Text('Kasir: $namaKasir'),
+                if (member != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Member: ${member['nama_pelanggan']}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: brown,
+                    ),
+                  ),
+                  Text('Kode: ${member['kode_member']}'),
+                ] else ...[
+                  const SizedBox(height: 8),
+                  const Text('Pelanggan: Umum'),
+                ],
                 const SizedBox(height: 8),
                 Text('Total: ${_rupiah(total)}'),
                 Text(
@@ -490,52 +734,187 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                 ),
               ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                },
-                child: const Text('Selesai'),
-              ),
+          ),
+          actions: [
+            // TOMBOL SELESAI
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+              },
+              child: const Text('Selesai'),
+            ),
+
+            // TOMBOL WHATSAPP
+            if (member != null)
               ElevatedButton.icon(
                 onPressed: () async {
-                  Navigator.pop(dialogContext);
-
-                  try {
-                    await StrukHelper.cetakStruk(
-                      nomorFaktur: nomorFaktur,
-                      tanggal: sekarang,
-                      namaKasir: namaKasir,
-                      detail: detail,
-                      total: total,
-                      metode: metode,
-                      nominalBayar: nominalBayar,
-                    );
-                  } catch (e) {
-                    if (mounted) {
-                      _pesan('Gagal membuka cetak struk: $e');
-                    }
-                  }
+                  await _kirimWhatsApp(
+                    nomorWa: member['nomor_wa'].toString(),
+                    namaMember: member['nama_pelanggan'].toString(),
+                    nomorFaktur: nomorFaktur,
+                    tanggal: tanggal,
+                    namaKasir: namaKasir,
+                    detail: detail,
+                    total: total,
+                    metode: metode,
+                    nominalBayar: nominalBayar,
+                  );
                 },
-                icon: const Icon(Icons.print),
-                label: const Text('Cetak Struk'),
+                icon: const Icon(Icons.chat),
+                label: const Text('WhatsApp'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: brown,
+                  backgroundColor: Colors.green,
                   foregroundColor: Colors.white,
                 ),
               ),
-            ],
-          );
-        },
+
+            // TOMBOL CETAK PDF
+            ElevatedButton.icon(
+              onPressed: () async {
+                try {
+                  await StrukHelper.cetakStruk(
+                    nomorFaktur: nomorFaktur,
+                    tanggal: tanggal,
+                    namaKasir: namaKasir,
+                    detail: detail,
+                    total: total,
+                    metode: metode,
+                    nominalBayar: nominalBayar,
+                    namaPelanggan:
+                        member?['nama_pelanggan']?.toString() ??
+                        'Pelanggan Umum',
+                  );
+                } catch (e) {
+                  if (mounted) {
+                    _pesan('Gagal membuka cetak struk: $e');
+                  }
+                }
+              },
+              icon: const Icon(Icons.print),
+              label: const Text('Cetak PDF'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: brown,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // =========================
+  // KIRIM STRUK WHATSAPP
+  // =========================
+
+  Future<void> _kirimWhatsApp({
+    required String nomorWa,
+    required String namaMember,
+    required String nomorFaktur,
+    required DateTime tanggal,
+    required String namaKasir,
+    required List<Map<String, dynamic>> detail,
+    required double total,
+    required String metode,
+    required double nominalBayar,
+  }) async {
+    String nomor = nomorWa.replaceAll(RegExp(r'[^0-9]'), '');
+
+    if (nomor.startsWith('0')) {
+      nomor = '62${nomor.substring(1)}';
+    } else if (nomor.startsWith('8')) {
+      nomor = '62$nomor';
+    }
+
+    if (nomor.isEmpty) {
+      _pesan('Nomor WhatsApp member tidak valid.');
+      return;
+    }
+
+    final tanggalStr =
+        '${tanggal.day.toString().padLeft(2, '0')}/'
+        '${tanggal.month.toString().padLeft(2, '0')}/'
+        '${tanggal.year} '
+        '${tanggal.hour.toString().padLeft(2, '0')}:'
+        '${tanggal.minute.toString().padLeft(2, '0')}';
+
+    final totalItem = detail.fold<int>(
+      0,
+      (jumlah, item) =>
+          jumlah + (item['kuantitas'] as num).toInt(),
+    );
+
+    final daftarPesanan = detail.map((item) {
+      final nama = item['nama_produk'].toString();
+      final jumlah = (item['kuantitas'] as num).toInt();
+      final harga = item['harga'] as num;
+      final subtotal = item['subtotal'] as num;
+
+      return '$nama\n'
+          '$jumlah x ${_rupiah(harga)} = ${_rupiah(subtotal)}';
+    }).join('\n\n');
+
+    final keteranganPembayaran =
+        metode.toLowerCase() == 'tunai'
+            ? 'Uang Diterima'
+            : 'Pembayaran';
+
+    final kembalian = nominalBayar > total
+        ? nominalBayar - total
+        : 0;
+
+    final pesan = '''
+================================
+          BOLON COFFEE
+Jl. Kayutangi 2, Banjarmasin Utara
+        WA: 085347346699
+================================
+
+No Faktur: $nomorFaktur
+Tanggal: $tanggalStr
+Kasir: $namaKasir
+Pelanggan: $namaMember
+
+--------------------------------
+PESANAN
+--------------------------------
+$daftarPesanan
+
+--------------------------------
+Total Item: $totalItem Pcs
+Total Tagihan: ${_rupiah(total)}
+Metode: ${metode.toUpperCase()}
+$keteranganPembayaran: ${_rupiah(nominalBayar)}
+Kembalian: ${_rupiah(kembalian)}
+================================
+
+       TERIMA KASIH SUDAH
+          BERKUNJUNG!
+
+          BOLON COFFEE
+================================
+
+Terima kasih telah menjadi member BOLON COFFEE!
+Selamat menikmati kopi Anda. ☕
+''';
+
+    final uri = Uri.parse(
+      'https://wa.me/$nomor?text=${Uri.encodeComponent(pesan)}',
+    );
+
+    try {
+      final berhasil = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
       );
+
+      if (!berhasil && mounted) {
+        _pesan('WhatsApp tidak dapat dibuka.');
+      }
     } catch (e) {
-      if (!mounted) return;
-
-      setState(() => _menyimpan = false);
-
-      _pesan('Transaksi gagal: $e');
-
-      await _muatProduk();
+      if (mounted) {
+        _pesan('Gagal membuka WhatsApp: $e');
+      }
     }
   }
 
@@ -561,8 +940,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                 left: 20,
                 right: 20,
                 top: 20,
-                bottom:
-                    MediaQuery.of(context).viewInsets.bottom + 20,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
               ),
               child: SizedBox(
                 height: MediaQuery.of(context).size.height * 0.72,
@@ -570,8 +948,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment:
-                          MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
                           'Keranjang Belanja',
@@ -599,8 +976,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                                 final id = entry.key;
                                 final item = entry.value;
                                 final produk = item['produk'];
-                                final jumlah =
-                                    item['jumlah'] as int;
+                                final jumlah = item['jumlah'] as int;
 
                                 final harga =
                                     (produk['harga_jual'] as num)
@@ -662,8 +1038,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                     ),
                     const Divider(),
                     Row(
-                      mainAxisAlignment:
-                          MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
                           'Total Belanja',
@@ -731,7 +1106,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                // PILIH DAN TAMBAH KASIR
+                // PILIH KASIR
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                   child: Row(
@@ -784,6 +1159,41 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                         ),
                       ),
                     ],
+                  ),
+                ),
+
+                // PILIH MEMBER DENGAN PENCARIAN
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: InkWell(
+                    onTap: _pilihMember,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InputDecorator(
+                      decoration: InputDecoration(
+                        labelText: 'Pelanggan / Member',
+                        prefixIcon: const Icon(
+                          Icons.card_membership,
+                          color: brown,
+                        ),
+                        suffixIcon: const Icon(
+                          Icons.search,
+                          color: brown,
+                        ),
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: Text(
+                        _labelMemberAktif,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: darkBrown,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
 
@@ -874,8 +1284,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                               child: Padding(
                                 padding: const EdgeInsets.all(12),
                                 child: Column(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.center,
+                                  mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     const Icon(
                                       Icons.coffee_rounded,
@@ -1032,9 +1441,7 @@ class _DialogPembayaranState extends State<_DialogPembayaran> {
 
   @override
   Widget build(BuildContext context) {
-    final nominal =
-        double.tryParse(_bayarController.text) ?? 0;
-
+    final nominal = double.tryParse(_bayarController.text) ?? 0;
     final kembalian = nominal - widget.total;
 
     return AlertDialog(
@@ -1106,9 +1513,7 @@ class _DialogPembayaranState extends State<_DialogPembayaran> {
                     : 'Kurang: ${widget.rupiah(kembalian.abs())}',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: kembalian >= 0
-                      ? Colors.green
-                      : Colors.red,
+                  color: kembalian >= 0 ? Colors.green : Colors.red,
                 ),
               )
             else

@@ -1,3 +1,4 @@
+
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
@@ -23,17 +24,48 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: _createDB,
+      onUpgrade: _upgradeDB,
     );
   }
 
-  // Membuat seluruh tabel database
-  Future<void> _createDB(Database db, int version) async {
+  // Migrasi database versi lama ke versi baru
+  Future<void> _upgradeDB(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      await db.execute('''
+        CREATE TABLE pelanggan (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          nama_pelanggan TEXT NOT NULL,
+          nomor_wa TEXT NOT NULL,
+          kode_member TEXT UNIQUE,
+          status_member INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+      ''');
 
+      await db.execute('''
+        ALTER TABLE transaksi
+        ADD COLUMN id_pelanggan INTEGER
+        REFERENCES pelanggan(id) ON DELETE SET NULL
+      ''');
+
+      await db.execute('''
+        CREATE INDEX idx_transaksi_pelanggan
+        ON transaksi(id_pelanggan)
+      ''');
+    }
+  }
+
+  // Membuat seluruh tabel database baru
+  Future<void> _createDB(Database db, int version) async {
     // 1. Tabel Produk
     await db.execute('''
       CREATE TABLE produk (
@@ -68,13 +100,26 @@ class DatabaseHelper {
       )
     ''');
 
-    // 3. Tabel Transaksi
+    // 3. Tabel Pelanggan dan Member
+    await db.execute('''
+      CREATE TABLE pelanggan (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nama_pelanggan TEXT NOT NULL,
+        nomor_wa TEXT NOT NULL,
+        kode_member TEXT UNIQUE,
+        status_member INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+
+    // 4. Tabel Transaksi
     await db.execute('''
       CREATE TABLE transaksi (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         nomor_faktur TEXT NOT NULL UNIQUE,
         tanggal_transaksi TEXT NOT NULL,
         id_karyawan INTEGER,
+        id_pelanggan INTEGER,
         subtotal REAL NOT NULL DEFAULT 0,
         diskon REAL NOT NULL DEFAULT 0,
         total REAL NOT NULL,
@@ -86,11 +131,13 @@ class DatabaseHelper {
         catatan TEXT,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (id_karyawan)
-          REFERENCES karyawan(id) ON DELETE SET NULL
+          REFERENCES karyawan(id) ON DELETE SET NULL,
+        FOREIGN KEY (id_pelanggan)
+          REFERENCES pelanggan(id) ON DELETE SET NULL
       )
     ''');
 
-    // 4. Tabel Detail Transaksi
+    // 5. Tabel Detail Transaksi
     await db.execute('''
       CREATE TABLE detail_transaksi (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -107,7 +154,7 @@ class DatabaseHelper {
       )
     ''');
 
-    // 5. Tabel Profil Toko
+    // 6. Tabel Profil Toko
     await db.execute('''
       CREATE TABLE profil_toko (
         id INTEGER PRIMARY KEY CHECK(id = 1),
@@ -119,7 +166,7 @@ class DatabaseHelper {
       )
     ''');
 
-    // 6. Tabel Riwayat Stok
+    // 7. Tabel Riwayat Stok
     await db.execute('''
       CREATE TABLE riwayat_stok (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -148,6 +195,11 @@ class DatabaseHelper {
     await db.execute('''
       CREATE INDEX idx_detail_transaksi
       ON detail_transaksi(id_transaksi)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX idx_transaksi_pelanggan
+      ON transaksi(id_pelanggan)
     ''');
 
     // Data awal profil toko
@@ -188,7 +240,6 @@ class DatabaseHelper {
       await db.rawQuery('SELECT COUNT(*) FROM produk'),
     );
 
-    // Tidak memasukkan ulang jika sudah ada produk.
     if (jumlahProduk != 0) return;
 
     final daftarMenu = [
@@ -281,6 +332,228 @@ class DatabaseHelper {
     });
   }
 
+  // Memasukkan 25 menu tambahan BOLON COFFEE
+  // Tidak menggandakan produk dan tidak menimpa data lama.
+  Future<void> isiMenuTambahan() async {
+    final db = await database;
+
+    final daftarMenu = [
+      // =========================
+      // TEA
+      // =========================
+      {
+        'kode_produk': 'BC009',
+        'nama_produk': 'Original Tea',
+        'kategori': 'Tea',
+        'harga_modal': 0,
+        'harga_jual': 12000,
+      },
+      {
+        'kode_produk': 'BC010',
+        'nama_produk': 'Lemon Tea',
+        'kategori': 'Tea',
+        'harga_modal': 0,
+        'harga_jual': 18000,
+      },
+      {
+        'kode_produk': 'BC011',
+        'nama_produk': 'Lychee Tea',
+        'kategori': 'Tea',
+        'harga_modal': 0,
+        'harga_jual': 20000,
+      },
+      {
+        'kode_produk': 'BC012',
+        'nama_produk': 'Peach Tea',
+        'kategori': 'Tea',
+        'harga_modal': 0,
+        'harga_jual': 20000,
+      },
+      {
+        'kode_produk': 'BC013',
+        'nama_produk': 'Milk Tea',
+        'kategori': 'Tea',
+        'harga_modal': 0,
+        'harga_jual': 22000,
+      },
+      {
+        'kode_produk': 'BC014',
+        'nama_produk': 'Matcha Latte',
+        'kategori': 'Tea',
+        'harga_modal': 0,
+        'harga_jual': 27000,
+      },
+      {
+        'kode_produk': 'BC015',
+        'nama_produk': 'Thai Tea',
+        'kategori': 'Tea',
+        'harga_modal': 0,
+        'harga_jual': 22000,
+      },
+
+      // =========================
+      // MAKANAN
+      // =========================
+      {
+        'kode_produk': 'BC016',
+        'nama_produk': 'Chicken Katsu Rice Bowl',
+        'kategori': 'Makanan',
+        'harga_modal': 0,
+        'harga_jual': 30000,
+      },
+      {
+        'kode_produk': 'BC017',
+        'nama_produk': 'Chicken Teriyaki Rice Bowl',
+        'kategori': 'Makanan',
+        'harga_modal': 0,
+        'harga_jual': 30000,
+      },
+      {
+        'kode_produk': 'BC018',
+        'nama_produk': 'Spicy Chicken Rice Bowl',
+        'kategori': 'Makanan',
+        'harga_modal': 0,
+        'harga_jual': 28000,
+      },
+      {
+        'kode_produk': 'BC019',
+        'nama_produk': 'Beef Blackpepper Rice Bowl',
+        'kategori': 'Makanan',
+        'harga_modal': 0,
+        'harga_jual': 35000,
+      },
+      {
+        'kode_produk': 'BC020',
+        'nama_produk': 'Creamy Carbonara',
+        'kategori': 'Makanan',
+        'harga_modal': 0,
+        'harga_jual': 32000,
+      },
+      {
+        'kode_produk': 'BC021',
+        'nama_produk': 'Spaghetti Bolognese',
+        'kategori': 'Makanan',
+        'harga_modal': 0,
+        'harga_jual': 30000,
+      },
+
+      // =========================
+      // SNACK
+      // =========================
+      {
+        'kode_produk': 'BC022',
+        'nama_produk': 'French Fries',
+        'kategori': 'Snack',
+        'harga_modal': 0,
+        'harga_jual': 18000,
+      },
+      {
+        'kode_produk': 'BC023',
+        'nama_produk': 'Chicken Nuggets',
+        'kategori': 'Snack',
+        'harga_modal': 0,
+        'harga_jual': 20000,
+      },
+      {
+        'kode_produk': 'BC024',
+        'nama_produk': 'Onion Rings',
+        'kategori': 'Snack',
+        'harga_modal': 0,
+        'harga_jual': 20000,
+      },
+      {
+        'kode_produk': 'BC025',
+        'nama_produk': 'Chicken Wings',
+        'kategori': 'Snack',
+        'harga_modal': 0,
+        'harga_jual': 25000,
+      },
+      {
+        'kode_produk': 'BC026',
+        'nama_produk': 'Sausage Platter',
+        'kategori': 'Snack',
+        'harga_modal': 0,
+        'harga_jual': 23000,
+      },
+      {
+        'kode_produk': 'BC027',
+        'nama_produk': 'Mix Platter',
+        'kategori': 'Snack',
+        'harga_modal': 0,
+        'harga_jual': 30000,
+      },
+
+      // =========================
+      // DESSERT
+      // =========================
+      {
+        'kode_produk': 'BC028',
+        'nama_produk': 'Chocolate Brownies',
+        'kategori': 'Dessert',
+        'harga_modal': 0,
+        'harga_jual': 20000,
+      },
+      {
+        'kode_produk': 'BC029',
+        'nama_produk': 'Classic Cheesecake',
+        'kategori': 'Dessert',
+        'harga_modal': 0,
+        'harga_jual': 28000,
+      },
+      {
+        'kode_produk': 'BC030',
+        'nama_produk': 'Tiramisu Cup',
+        'kategori': 'Dessert',
+        'harga_modal': 0,
+        'harga_jual': 25000,
+      },
+      {
+        'kode_produk': 'BC031',
+        'nama_produk': 'Chocolate Pudding',
+        'kategori': 'Dessert',
+        'harga_modal': 0,
+        'harga_jual': 18000,
+      },
+      {
+        'kode_produk': 'BC032',
+        'nama_produk': 'Waffle Ice Cream',
+        'kategori': 'Dessert',
+        'harga_modal': 0,
+        'harga_jual': 25000,
+      },
+      {
+        'kode_produk': 'BC033',
+        'nama_produk': 'Choco Lava Cake',
+        'kategori': 'Dessert',
+        'harga_modal': 0,
+        'harga_jual': 28000,
+      },
+    ];
+
+    await db.transaction((txn) async {
+      for (final menu in daftarMenu) {
+        final produkSudahAda = await txn.query(
+          'produk',
+          columns: ['id'],
+          where: 'kode_produk = ?',
+          whereArgs: [menu['kode_produk']],
+          limit: 1,
+        );
+
+        if (produkSudahAda.isNotEmpty) {
+          continue;
+        }
+
+        await txn.insert('produk', {
+          ...menu,
+          'stok': 10,
+          'stok_minimum': 5,
+          'aktif': 1,
+        });
+      }
+    });
+  }
+
   Future<int> updateProduk(
     int id,
     Map<String, dynamic> data,
@@ -298,7 +571,6 @@ class DatabaseHelper {
   Future<int> deleteProduk(int id) async {
     final db = await database;
 
-    // Nonaktifkan produk agar riwayat transaksi tetap aman.
     return await db.update(
       'produk',
       {'aktif': 0},
@@ -342,6 +614,81 @@ class DatabaseHelper {
   }
 
   // =========================
+  // DATA PELANGGAN DAN MEMBER
+  // =========================
+
+  Future<List<Map<String, dynamic>>> getPelanggan() async {
+    final db = await database;
+
+    return await db.query(
+      'pelanggan',
+      orderBy: 'nama_pelanggan ASC',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getMember() async {
+    final db = await database;
+
+    return await db.query(
+      'pelanggan',
+      where: 'status_member = ?',
+      whereArgs: [1],
+      orderBy: 'nama_pelanggan ASC',
+    );
+  }
+
+  Future<Map<String, dynamic>?> getPelangganById(int id) async {
+    final db = await database;
+
+    final hasil = await db.query(
+      'pelanggan',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+
+    if (hasil.isEmpty) return null;
+
+    return hasil.first;
+  }
+
+  Future<int> insertPelanggan(
+    Map<String, dynamic> data,
+  ) async {
+    final db = await database;
+
+    return await db.insert(
+      'pelanggan',
+      data,
+      conflictAlgorithm: ConflictAlgorithm.abort,
+    );
+  }
+
+  Future<int> updatePelanggan(
+    int id,
+    Map<String, dynamic> data,
+  ) async {
+    final db = await database;
+
+    return await db.update(
+      'pelanggan',
+      data,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deletePelanggan(int id) async {
+    final db = await database;
+
+    return await db.delete(
+      'pelanggan',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // =========================
   // PENGELOLAAN STOK
   // =========================
 
@@ -353,17 +700,14 @@ class DatabaseHelper {
   }) async {
     final db = await database;
 
-    // Validasi jenis perubahan stok
     if (!['Masuk', 'Keluar', 'Penyesuaian'].contains(jenis)) {
       throw ArgumentError('Jenis perubahan stok tidak valid.');
     }
 
-    // Penyesuaian boleh bernilai 0.
     if (jenis == 'Penyesuaian' && jumlah < 0) {
       throw ArgumentError('Stok tidak boleh negatif.');
     }
 
-    // Stok masuk dan keluar harus lebih dari 0.
     if (jenis != 'Penyesuaian' && jumlah <= 0) {
       throw ArgumentError('Jumlah stok harus lebih dari nol.');
     }
@@ -396,7 +740,6 @@ class DatabaseHelper {
         throw StateError('Stok tidak mencukupi.');
       }
 
-      // Memperbarui stok produk
       await txn.update(
         'produk',
         {
@@ -407,7 +750,6 @@ class DatabaseHelper {
         whereArgs: [idProduk],
       );
 
-      // Menyimpan riwayat perubahan stok
       await txn.insert('riwayat_stok', {
         'id_produk': idProduk,
         'jenis': jenis,
@@ -432,8 +774,7 @@ class DatabaseHelper {
     }
 
     return await db.transaction((txn) async {
-
-      // Periksa ketersediaan stok sebelum menyimpan.
+      // Periksa ketersediaan stok
       for (final item in detail) {
         final produk = await txn.query(
           'produk',
@@ -456,13 +797,35 @@ class DatabaseHelper {
         }
       }
 
-      // Simpan transaksi utama.
+      // Validasi pelanggan jika transaksi menggunakan member
+      final idPelanggan = transaksi['id_pelanggan'];
+
+      if (idPelanggan != null) {
+        final pelanggan = await txn.query(
+          'pelanggan',
+          columns: ['id', 'status_member'],
+          where: 'id = ?',
+          whereArgs: [idPelanggan],
+        );
+
+        if (pelanggan.isEmpty) {
+          throw StateError('Data pelanggan tidak ditemukan.');
+        }
+
+        if (pelanggan.first['status_member'] != 1) {
+          throw StateError(
+            'Pelanggan yang dipilih bukan member aktif.',
+          );
+        }
+      }
+
+      // Simpan transaksi utama
       final idTransaksi = await txn.insert(
         'transaksi',
         transaksi,
       );
 
-      // Simpan detail dan kurangi stok.
+      // Simpan detail dan kurangi stok
       for (final item in detail) {
         await txn.insert(
           'detail_transaksi',
@@ -508,10 +871,16 @@ class DatabaseHelper {
     return await db.rawQuery('''
       SELECT
         transaksi.*,
-        karyawan.nama_karyawan
+        karyawan.nama_karyawan,
+        pelanggan.nama_pelanggan,
+        pelanggan.nomor_wa,
+        pelanggan.kode_member,
+        pelanggan.status_member
       FROM transaksi
       LEFT JOIN karyawan
         ON transaksi.id_karyawan = karyawan.id
+      LEFT JOIN pelanggan
+        ON transaksi.id_pelanggan = pelanggan.id
       ORDER BY transaksi.tanggal_transaksi DESC
     ''');
   }

@@ -1,11 +1,10 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import 'database/database_helper.dart';
-import 'pages/dashboard_page.dart';
+import 'pages/splash_login_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,13 +14,15 @@ Future<void> main() async {
     databaseFactory = databaseFactoryFfiWeb;
   }
 
-  // Membuat dan membuka database BOLON COFFEE.
+  // Membuka database BOLON COFFEE.
   await DatabaseHelper.instance.database;
 
-  // Memasukkan 8 menu awal BOLON COFFEE jika tabel masih kosong.
+  // Memasukkan 8 menu kopi awal jika tabel masih kosong.
   await DatabaseHelper.instance.isiMenuAwal();
 
-  // Menjalankan aplikasi.
+  // Memasukkan 25 menu tambahan jika belum tersedia.
+  await DatabaseHelper.instance.isiMenuTambahan();
+
   runApp(const BolonCoffeeApp());
 }
 
@@ -33,8 +34,6 @@ class BolonCoffeeApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'BOLON COFFEE',
-
-      // Tema aplikasi BOLON COFFEE.
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFFFAF7F2),
@@ -45,9 +44,7 @@ class BolonCoffeeApp extends StatelessWidget {
         ),
         fontFamily: 'Roboto',
       ),
-
-      // Halaman utama aplikasi.
-      home: const DashboardPage(),
+      home: const SplashLoginPage(),
     );
   }
 }
