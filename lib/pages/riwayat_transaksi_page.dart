@@ -1,5 +1,7 @@
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../database/database_helper.dart';
 
 class RiwayatTransaksiPage extends StatefulWidget {
@@ -12,7 +14,6 @@ class RiwayatTransaksiPage extends StatefulWidget {
 
 class _RiwayatTransaksiPageState
     extends State<RiwayatTransaksiPage> {
-
   final DatabaseHelper db = DatabaseHelper.instance;
 
   late Future<List<Map<String, dynamic>>> futureTransaksi;
@@ -31,31 +32,43 @@ class _RiwayatTransaksiPageState
   @override
   void initState() {
     super.initState();
+
     muatTransaksi();
+
+    DatabaseHelper.perubahanData.addListener(
+      _onPerubahanData,
+    );
   }
 
-  void muatTransaksi() {
-    futureTransaksi = db.getTransaksi();
-  }
+  // =========================
+  // SINKRONISASI OTOMATIS
+  // =========================
 
-  String formatTanggal(String? tanggal) {
-    if (tanggal == null || tanggal.isEmpty) {
-      return '-';
-    }
+  void _onPerubahanData() {
+    if (!mounted) return;
 
-    try {
-      final date = DateTime.parse(tanggal);
-      return DateFormat('dd MMM yyyy, HH:mm', 'id_ID')
-          .format(date);
-    } catch (e) {
-      return tanggal;
-    }
+    setState(() {
+      muatTransaksi();
+    });
   }
 
   @override
   void dispose() {
+    DatabaseHelper.perubahanData.removeListener(
+      _onPerubahanData,
+    );
+
     searchController.dispose();
+
     super.dispose();
+  }
+
+  // =========================
+  // MEMUAT TRANSAKSI
+  // =========================
+
+  void muatTransaksi() {
+    futureTransaksi = db.getTransaksi();
   }
 
   Future<void> refreshData() async {
@@ -66,7 +79,34 @@ class _RiwayatTransaksiPageState
     await futureTransaksi;
   }
 
-  void tampilkanDetail(Map<String, dynamic> transaksi) {
+  // =========================
+  // FORMAT TANGGAL
+  // =========================
+
+  String formatTanggal(String? tanggal) {
+    if (tanggal == null || tanggal.isEmpty) {
+      return '-';
+    }
+
+    try {
+      final date = DateTime.parse(tanggal);
+
+      return DateFormat(
+        'dd MMM yyyy, HH:mm',
+        'id_ID',
+      ).format(date);
+    } catch (e) {
+      return tanggal;
+    }
+  }
+
+  // =========================
+  // DETAIL TRANSAKSI
+  // =========================
+
+  void tampilkanDetail(
+    Map<String, dynamic> transaksi,
+  ) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -80,6 +120,10 @@ class _RiwayatTransaksiPageState
       },
     );
   }
+
+  // =========================
+  // TAMPILAN UTAMA
+  // =========================
 
   @override
   Widget build(BuildContext context) {
@@ -107,7 +151,6 @@ class _RiwayatTransaksiPageState
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: futureTransaksi,
         builder: (context, snapshot) {
-
           if (snapshot.connectionState ==
               ConnectionState.waiting) {
             return const Center(
@@ -128,33 +171,43 @@ class _RiwayatTransaksiPageState
           final semuaTransaksi =
               snapshot.data ?? [];
 
-          final daftarTransaksi = semuaTransaksi.where((item) {
-            final nomor = (item['nomor_faktur'] ?? '')
-                .toString()
-                .toLowerCase();
+          final kataKunci = pencarian.toLowerCase().trim();
 
-            final kasir = (item['nama_karyawan'] ?? '')
-                .toString()
-                .toLowerCase();
+          final daftarTransaksi =
+              semuaTransaksi.where((item) {
+            final nomor =
+                (item['nomor_faktur'] ?? '')
+                    .toString()
+                    .toLowerCase();
 
-            return nomor.contains(pencarian.toLowerCase()) ||
-                kasir.contains(pencarian.toLowerCase());
+            final kasir =
+                (item['nama_karyawan'] ?? '')
+                    .toString()
+                    .toLowerCase();
+
+            return nomor.contains(kataKunci) ||
+                kasir.contains(kataKunci);
           }).toList();
 
-          final totalOmzet = semuaTransaksi.fold<double>(
+          final totalOmzet =
+              semuaTransaksi.fold<double>(
             0,
             (total, item) {
               if (item['status'] == 'Selesai') {
                 return total +
                     (item['total'] as num).toDouble();
               }
+
               return total;
             },
           );
 
-          final jumlahTransaksi = semuaTransaksi
-              .where((item) => item['status'] == 'Selesai')
-              .length;
+          final jumlahTransaksi =
+              semuaTransaksi
+                  .where(
+                    (item) => item['status'] == 'Selesai',
+                  )
+                  .length;
 
           return RefreshIndicator(
             onRefresh: refreshData,
@@ -163,8 +216,8 @@ class _RiwayatTransaksiPageState
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-
                 // RINGKASAN PENJUALAN
+
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -175,7 +228,6 @@ class _RiwayatTransaksiPageState
                     crossAxisAlignment:
                         CrossAxisAlignment.start,
                     children: [
-
                       const Text(
                         'Total Omzet Keseluruhan',
                         style: TextStyle(
@@ -203,7 +255,9 @@ class _RiwayatTransaksiPageState
                             Icons.receipt_long,
                             color: Colors.white,
                           ),
+
                           const SizedBox(width: 8),
+
                           Text(
                             '$jumlahTransaksi Transaksi Selesai',
                             style: const TextStyle(
@@ -220,6 +274,7 @@ class _RiwayatTransaksiPageState
                 const SizedBox(height: 22),
 
                 // JUDUL
+
                 const Text(
                   'Daftar Transaksi',
                   style: TextStyle(
@@ -232,6 +287,7 @@ class _RiwayatTransaksiPageState
                 const SizedBox(height: 12),
 
                 // PENCARIAN
+
                 TextField(
                   controller: searchController,
                   onChanged: (value) {
@@ -240,7 +296,8 @@ class _RiwayatTransaksiPageState
                     });
                   },
                   decoration: InputDecoration(
-                    hintText: 'Cari nomor faktur atau kasir...',
+                    hintText:
+                        'Cari nomor faktur atau kasir...',
                     prefixIcon: const Icon(Icons.search),
                     filled: true,
                     fillColor: Colors.white,
@@ -254,6 +311,7 @@ class _RiwayatTransaksiPageState
                 const SizedBox(height: 16),
 
                 // DAFTAR TRANSAKSI
+
                 if (daftarTransaksi.isEmpty)
                   Container(
                     padding: const EdgeInsets.all(30),
@@ -261,69 +319,88 @@ class _RiwayatTransaksiPageState
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(15),
                     ),
-                    child: const Column(
+                    child: Column(
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.receipt_long,
                           size: 55,
                           color: Colors.grey,
                         ),
-                        SizedBox(height: 12),
+
+                        const SizedBox(height: 12),
+
                         Text(
-                          'Belum ada transaksi',
-                          style: TextStyle(
+                          kataKunci.isEmpty
+                              ? 'Belum ada transaksi'
+                              : 'Transaksi tidak ditemukan',
+                          style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
                           ),
                         ),
-                        SizedBox(height: 5),
+
+                        const SizedBox(height: 5),
+
                         Text(
-                          'Transaksi yang berhasil akan muncul di sini.',
+                          kataKunci.isEmpty
+                              ? 'Transaksi yang berhasil akan muncul di sini.'
+                              : 'Coba gunakan nomor faktur atau nama kasir lainnya.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.grey),
+                          style: const TextStyle(
+                            color: Colors.grey,
+                          ),
                         ),
                       ],
                     ),
                   )
                 else
                   ...daftarTransaksi.map((item) {
-
                     final total =
                         (item['total'] as num).toDouble();
 
+                    final status =
+                        item['status']?.toString() ?? '-';
+
+                    final selesai = status == 'Selesai';
+
                     return Card(
                       color: Colors.white,
-                      margin: const EdgeInsets.only(bottom: 12),
+                      margin: const EdgeInsets.only(
+                        bottom: 12,
+                      ),
                       elevation: 1,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius:
+                            BorderRadius.circular(14),
                       ),
 
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => tampilkanDetail(item),
+                        borderRadius:
+                            BorderRadius.circular(14),
+                        onTap: () =>
+                            tampilkanDetail(item),
 
                         child: Padding(
                           padding: const EdgeInsets.all(15),
-
                           child: Column(
                             crossAxisAlignment:
                                 CrossAxisAlignment.start,
                             children: [
-
                               Row(
                                 children: [
                                   const Icon(
                                     Icons.receipt,
                                     color: Color(0xFF8B5E45),
                                   ),
+
                                   const SizedBox(width: 8),
 
                                   Expanded(
                                     child: Text(
                                       '${item['nomor_faktur']}',
                                       style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight:
+                                            FontWeight.bold,
                                         fontSize: 14,
                                       ),
                                     ),
@@ -336,16 +413,21 @@ class _RiwayatTransaksiPageState
                                       vertical: 5,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFFE6F4EA),
+                                      color: selesai
+                                          ? const Color(0xFFE6F4EA)
+                                          : Colors.orange.shade50,
                                       borderRadius:
                                           BorderRadius.circular(20),
                                     ),
                                     child: Text(
-                                      '${item['status']}',
-                                      style: const TextStyle(
-                                        color: Colors.green,
+                                      status,
+                                      style: TextStyle(
+                                        color: selesai
+                                            ? Colors.green
+                                            : Colors.orange.shade800,
                                         fontSize: 11,
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight:
+                                            FontWeight.bold,
                                       ),
                                     ),
                                   ),
@@ -380,7 +462,6 @@ class _RiwayatTransaksiPageState
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-
                                   const Text(
                                     'Total Pembayaran',
                                     style: TextStyle(
@@ -394,7 +475,8 @@ class _RiwayatTransaksiPageState
                                     style: const TextStyle(
                                       color: Color(0xFF4B3028),
                                       fontSize: 17,
-                                      fontWeight: FontWeight.bold,
+                                      fontWeight:
+                                          FontWeight.bold,
                                     ),
                                   ),
                                 ],
@@ -452,9 +534,9 @@ class DetailTransaksiSheet extends StatelessWidget {
       future: DatabaseHelper.instance.getDetailTransaksi(id),
 
       builder: (context, snapshot) {
-
         return Container(
-          height: MediaQuery.of(context).size.height * 0.75,
+          height:
+              MediaQuery.of(context).size.height * 0.75,
           padding: const EdgeInsets.all(22),
 
           decoration: const BoxDecoration(
@@ -467,7 +549,6 @@ class DetailTransaksiSheet extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-
               Center(
                 child: Container(
                   width: 45,
@@ -508,6 +589,12 @@ class DetailTransaksiSheet extends StatelessWidget {
               const SizedBox(height: 5),
 
               Text(
+                'Kasir: ${transaksi['nama_karyawan'] ?? 'Tidak diketahui'}',
+              ),
+
+              const SizedBox(height: 5),
+
+              Text(
                 'Metode: ${transaksi['metode_pembayaran']}',
               ),
 
@@ -531,20 +618,29 @@ class DetailTransaksiSheet extends StatelessWidget {
                       )
                     : snapshot.hasError
                         ? const Center(
-                            child: Text('Gagal memuat detail.'),
+                            child: Text(
+                              'Gagal memuat detail.',
+                            ),
                           )
                         : ListView(
                             children: (snapshot.data ?? [])
                                 .map((item) {
+                              final harga =
+                                  (item['harga'] as num)
+                                      .toDouble();
+
+                              final subtotal =
+                                  (item['subtotal'] as num)
+                                      .toDouble();
 
                               return Padding(
-                                padding: const EdgeInsets.symmetric(
+                                padding:
+                                    const EdgeInsets.symmetric(
                                   vertical: 9,
                                 ),
 
                                 child: Row(
                                   children: [
-
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment:
@@ -557,9 +653,11 @@ class DetailTransaksiSheet extends StatelessWidget {
                                                   FontWeight.bold,
                                             ),
                                           ),
+
                                           const SizedBox(height: 4),
+
                                           Text(
-                                            '${item['kuantitas']} x ${formatRupiah.format(item['harga'])}',
+                                            '${item['kuantitas']} x ${formatRupiah.format(harga)}',
                                             style: const TextStyle(
                                               color: Colors.grey,
                                               fontSize: 12,
@@ -570,9 +668,7 @@ class DetailTransaksiSheet extends StatelessWidget {
                                     ),
 
                                     Text(
-                                      formatRupiah.format(
-                                        item['subtotal'],
-                                      ),
+                                      formatRupiah.format(subtotal),
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                       ),
@@ -617,9 +713,11 @@ class DetailTransaksiSheet extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () =>
+                      Navigator.pop(context),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4B3028),
+                    backgroundColor:
+                        const Color(0xFF4B3028),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.all(14),
                   ),
@@ -633,6 +731,10 @@ class DetailTransaksiSheet extends StatelessWidget {
     );
   }
 
+  // =========================
+  // BARIS TOTAL
+  // =========================
+
   Widget _barisTotal(
     String judul,
     String nilai, {
@@ -642,22 +744,24 @@ class DetailTransaksiSheet extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
 
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisAlignment:
+            MainAxisAlignment.spaceBetween,
         children: [
-
           Text(
             judul,
             style: TextStyle(
-              fontWeight:
-                  tebal ? FontWeight.bold : FontWeight.normal,
+              fontWeight: tebal
+                  ? FontWeight.bold
+                  : FontWeight.normal,
             ),
           ),
 
           Text(
             nilai,
             style: TextStyle(
-              fontWeight:
-                  tebal ? FontWeight.bold : FontWeight.normal,
+              fontWeight: tebal
+                  ? FontWeight.bold
+                  : FontWeight.normal,
               color: tebal
                   ? const Color(0xFF4B3028)
                   : Colors.black,

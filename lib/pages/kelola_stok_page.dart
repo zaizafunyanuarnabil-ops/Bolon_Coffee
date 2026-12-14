@@ -1,5 +1,4 @@
 
-
 import 'package:flutter/material.dart';
 
 import '../database/database_helper.dart';
@@ -22,11 +21,32 @@ class _KelolaStokPageState extends State<KelolaStokPage> {
   @override
   void initState() {
     super.initState();
+
+    // Mendengarkan perubahan data dari database.
+    DatabaseHelper.perubahanData.addListener(_onPerubahanData);
+
     _muatProduk();
+  }
+
+  // Dipanggil setiap ada perubahan data database.
+  void _onPerubahanData() {
+    if (!mounted) return;
+
+    setState(() {
+      _muatProduk();
+    });
   }
 
   void _muatProduk() {
     _produkFuture = _db.getProduk();
+  }
+
+  @override
+  void dispose() {
+    // Menghentikan listener ketika halaman ditutup.
+    DatabaseHelper.perubahanData.removeListener(_onPerubahanData);
+
+    super.dispose();
   }
 
   String _formatRupiah(dynamic angka) {
@@ -220,10 +240,7 @@ class _KelolaStokPageState extends State<KelolaStokPage> {
 
       if (!mounted) return;
 
-      setState(() {
-        _muatProduk();
-      });
-
+      // Data akan dimuat otomatis melalui perubahanData.
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Stok produk berhasil diperbarui!'),

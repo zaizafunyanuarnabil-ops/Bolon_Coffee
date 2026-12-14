@@ -1,6 +1,4 @@
 
-
-
 import 'package:flutter/material.dart';
 
 import '../database/database_helper.dart';
@@ -45,7 +43,26 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
+
+    // MENDENGARKAN PERUBAHAN DATA DATABASE
+    DatabaseHelper.perubahanData.addListener(_onPerubahanData);
+
     _muatData();
+  }
+
+  // MEMUAT ULANG DASHBOARD SAAT DATABASE BERUBAH
+  void _onPerubahanData() {
+    if (!mounted) return;
+
+    _muatData();
+  }
+
+  @override
+  void dispose() {
+    // MELEPAS LISTENER AGAR TIDAK TERJADI MEMORY LEAK
+    DatabaseHelper.perubahanData.removeListener(_onPerubahanData);
+
+    super.dispose();
   }
 
   // HAK AKSES BERDASARKAN PERAN
@@ -146,6 +163,7 @@ class _DashboardPageState extends State<DashboardPage> {
     return double.tryParse(nilai.toString()) ?? 0;
   }
 
+  // MEMUAT DATA DASHBOARD
   Future<void> _muatData() async {
     if (mounted) {
       setState(() {

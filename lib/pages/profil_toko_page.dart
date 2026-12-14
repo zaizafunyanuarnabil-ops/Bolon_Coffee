@@ -27,15 +27,27 @@ class _ProfilTokoPageState extends State<ProfilTokoPage> {
   @override
   void initState() {
     super.initState();
+
+    DatabaseHelper.perubahanData.addListener(_onPerubahanData);
+
+    _muatProfil();
+  }
+
+  void _onPerubahanData() {
+    if (!mounted || _saving) return;
+
     _muatProfil();
   }
 
   @override
   void dispose() {
+    DatabaseHelper.perubahanData.removeListener(_onPerubahanData);
+
     _namaController.dispose();
     _alamatController.dispose();
     _nomorWaController.dispose();
     _footerController.dispose();
+
     super.dispose();
   }
 
@@ -48,16 +60,20 @@ class _ProfilTokoPageState extends State<ProfilTokoPage> {
       if (profil != null) {
         _namaController.text =
             profil['nama_toko']?.toString() ?? 'BOLON COFFEE';
+
         _alamatController.text =
             profil['alamat']?.toString() ?? '';
+
         _nomorWaController.text =
             profil['nomor_wa']?.toString() ?? '';
+
         _footerController.text =
             profil['footer_struk']?.toString() ??
                 'Terima kasih telah berkunjung!';
       }
     } catch (e) {
       if (!mounted) return;
+
       _pesan('Gagal memuat profil toko: $e', error: true);
     } finally {
       if (mounted) {
@@ -88,6 +104,7 @@ class _ProfilTokoPageState extends State<ProfilTokoPage> {
       _pesan('Profil toko berhasil disimpan!');
     } catch (e) {
       if (!mounted) return;
+
       _pesan('Gagal menyimpan profil toko: $e', error: true);
     } finally {
       if (mounted) {
@@ -138,6 +155,7 @@ class _ProfilTokoPageState extends State<ProfilTokoPage> {
                 (value == null || value.trim().isEmpty)) {
               return 'Nama toko wajib diisi';
             }
+
             return null;
           },
           decoration: InputDecoration(
@@ -261,7 +279,8 @@ class _ProfilTokoPageState extends State<ProfilTokoPage> {
                       icon: Icons.phone_outlined,
                       controller: _nomorWaController,
                       keyboardType: TextInputType.phone,
-                      helperText: 'Gunakan kode negara 62 jika diperlukan.',
+                      helperText:
+                          'Gunakan kode negara 62 jika diperlukan.',
                     ),
                     const SizedBox(height: 25),
                     const Text(
@@ -297,7 +316,9 @@ class _ProfilTokoPageState extends State<ProfilTokoPage> {
                               )
                             : const Icon(Icons.save_outlined),
                         label: Text(
-                          _saving ? 'Menyimpan...' : 'Simpan Perubahan',
+                          _saving
+                              ? 'Menyimpan...'
+                              : 'Simpan Perubahan',
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                           ),

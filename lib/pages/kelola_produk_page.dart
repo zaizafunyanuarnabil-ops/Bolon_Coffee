@@ -26,7 +26,24 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
   @override
   void initState() {
     super.initState();
+
+    // Mendengarkan perubahan database.
+    DatabaseHelper.perubahanData.addListener(_onPerubahanData);
+
     muatProduk();
+  }
+
+  // Memuat ulang produk ketika database berubah.
+  void _onPerubahanData() {
+    if (!mounted) return;
+    muatProduk();
+  }
+
+  @override
+  void dispose() {
+    // Menghentikan listener ketika halaman ditutup.
+    DatabaseHelper.perubahanData.removeListener(_onPerubahanData);
+    super.dispose();
   }
 
   Future<void> muatProduk() async {
@@ -582,7 +599,7 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
                                     : 'Produk berhasil diperbarui!',
                               );
 
-                              await muatProduk();
+                              // Daftar diperbarui oleh listener perubahanData.
                             } catch (e) {
                               if (!dialogContext.mounted) return;
 
@@ -722,7 +739,8 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
         if (!mounted) return;
 
         tampilkanPesan('Produk berhasil dihapus.');
-        await muatProduk();
+
+        // Daftar diperbarui oleh listener perubahanData.
       } catch (e) {
         if (!mounted) return;
 

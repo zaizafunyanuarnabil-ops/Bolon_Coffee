@@ -25,8 +25,36 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
   @override
   void initState() {
     super.initState();
+
+    muatMember();
+
+    DatabaseHelper.perubahanData.addListener(
+      _onPerubahanData,
+    );
+  }
+
+  // =========================
+  // SINKRONISASI OTOMATIS
+  // =========================
+
+  void _onPerubahanData() {
+    if (!mounted) return;
+
     muatMember();
   }
+
+  @override
+  void dispose() {
+    DatabaseHelper.perubahanData.removeListener(
+      _onPerubahanData,
+    );
+
+    super.dispose();
+  }
+
+  // =========================
+  // MEMUAT DATA MEMBER
+  // =========================
 
   Future<void> muatMember() async {
     try {
@@ -46,10 +74,16 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memuat member: $e')),
+        SnackBar(
+          content: Text('Gagal memuat member: $e'),
+        ),
       );
     }
   }
+
+  // =========================
+  // MENGAMBIL LOKASI GPS
+  // =========================
 
   Future<Position?> ambilLokasi() async {
     try {
@@ -88,12 +122,18 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
       if (!mounted) return null;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengambil lokasi: $e')),
+        SnackBar(
+          content: Text('Gagal mengambil lokasi: $e'),
+        ),
       );
 
       return null;
     }
   }
+
+  // =========================
+  // MEMBUKA GOOGLE MAPS
+  // =========================
 
   Future<void> bukaGoogleMaps(
     double latitude,
@@ -112,7 +152,9 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
       if (!berhasil && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Tidak dapat membuka Google Maps.'),
+            content: Text(
+              'Tidak dapat membuka Google Maps.',
+            ),
           ),
         );
       }
@@ -120,10 +162,16 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal membuka Google Maps: $e')),
+        SnackBar(
+          content: Text('Gagal membuka Google Maps: $e'),
+        ),
       );
     }
   }
+
+  // =========================
+  // FORM TAMBAH DAN EDIT
+  // =========================
 
   Future<void> tampilkanForm({
     Map<String, dynamic>? member,
@@ -142,8 +190,11 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
 
     final formKey = GlobalKey<FormState>();
 
-    double? latitude = (member?['latitude'] as num?)?.toDouble();
-    double? longitude = (member?['longitude'] as num?)?.toDouble();
+    double? latitude =
+        (member?['latitude'] as num?)?.toDouble();
+
+    double? longitude =
+        (member?['longitude'] as num?)?.toDouble();
 
     final bool? simpan = await showDialog<bool>(
       context: context,
@@ -152,13 +203,17 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
           builder: (context, ubahDialog) {
             return AlertDialog(
               backgroundColor: cream,
+
               title: Text(
-                member == null ? 'Tambah Member' : 'Edit Member',
+                member == null
+                    ? 'Tambah Member'
+                    : 'Edit Member',
                 style: const TextStyle(
                   color: darkBrown,
                   fontWeight: FontWeight.bold,
                 ),
               ),
+
               content: SizedBox(
                 width: 450,
                 child: SingleChildScrollView(
@@ -171,7 +226,9 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                           controller: namaController,
                           decoration: const InputDecoration(
                             labelText: 'Nama Member',
-                            prefixIcon: Icon(Icons.person_outline),
+                            prefixIcon: Icon(
+                              Icons.person_outline,
+                            ),
                             border: OutlineInputBorder(),
                           ),
                           validator: (value) {
@@ -179,21 +236,27 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                                 value.trim().isEmpty) {
                               return 'Nama member wajib diisi';
                             }
+
                             return null;
                           },
                         ),
+
                         const SizedBox(height: 15),
+
                         TextFormField(
                           controller: waController,
                           keyboardType: TextInputType.phone,
                           decoration: const InputDecoration(
                             labelText: 'Nomor WhatsApp',
-                            prefixIcon: Icon(Icons.phone_android),
+                            prefixIcon: Icon(
+                              Icons.phone_android,
+                            ),
                             hintText: 'Contoh: 081234567890',
                             border: OutlineInputBorder(),
                           ),
                           validator: (value) {
-                            final nomor = value?.trim() ?? '';
+                            final nomor =
+                                value?.trim() ?? '';
 
                             if (nomor.isEmpty) {
                               return 'Nomor WhatsApp wajib diisi';
@@ -211,34 +274,49 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                             return null;
                           },
                         ),
+
                         const SizedBox(height: 15),
+
                         TextFormField(
                           controller: alamatController,
                           maxLines: 2,
                           decoration: const InputDecoration(
                             labelText: 'Alamat Member',
-                            prefixIcon: Icon(Icons.location_on_outlined),
+                            prefixIcon: Icon(
+                              Icons.location_on_outlined,
+                            ),
                             hintText: 'Masukkan alamat member',
                             border: OutlineInputBorder(),
                           ),
                         ),
+
                         const SizedBox(height: 15),
 
-                        // Tombol mengambil lokasi perangkat
+                        // TOMBOL AMBIL LOKASI
+
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: brown,
                               foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
+                              padding:
+                                  const EdgeInsets.symmetric(
                                 vertical: 14,
                               ),
                             ),
-                            icon: const Icon(Icons.my_location),
-                            label: const Text('Ambil Lokasi Saya'),
+
+                            icon: const Icon(
+                              Icons.my_location,
+                            ),
+
+                            label: const Text(
+                              'Ambil Lokasi Saya',
+                            ),
+
                             onPressed: () async {
-                              final posisi = await ambilLokasi();
+                              final posisi =
+                                  await ambilLokasi();
 
                               if (posisi != null) {
                                 ubahDialog(() {
@@ -252,7 +330,8 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
 
                         const SizedBox(height: 10),
 
-                        // Menampilkan koordinat
+                        // KOORDINAT LOKASI
+
                         if (latitude != null &&
                             longitude != null) ...[
                           Container(
@@ -260,8 +339,10 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: const Color(0xFFEDE5DC),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius:
+                                  BorderRadius.circular(10),
                             ),
+
                             child: Column(
                               crossAxisAlignment:
                                   CrossAxisAlignment.start,
@@ -273,7 +354,9 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
+
                                 const SizedBox(height: 6),
+
                                 Text(
                                   'Latitude: ${latitude!.toStringAsFixed(6)}',
                                   style: const TextStyle(
@@ -281,6 +364,7 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                                     color: darkBrown,
                                   ),
                                 ),
+
                                 Text(
                                   'Longitude: ${longitude!.toStringAsFixed(6)}',
                                   style: const TextStyle(
@@ -291,17 +375,26 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                               ],
                             ),
                           ),
+
                           const SizedBox(height: 8),
 
-                          // Membuka Google Maps
+                          // BUKA GOOGLE MAPS
+
                           SizedBox(
                             width: double.infinity,
                             child: OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: brown,
                               ),
-                              icon: const Icon(Icons.map_outlined),
-                              label: const Text('Buka Google Maps'),
+
+                              icon: const Icon(
+                                Icons.map_outlined,
+                              ),
+
+                              label: const Text(
+                                'Buka Google Maps',
+                              ),
+
                               onPressed: () {
                                 bukaGoogleMaps(
                                   latitude!,
@@ -316,6 +409,7 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                   ),
                 ),
               ),
+
               actions: [
                 TextButton(
                   onPressed: () {
@@ -323,16 +417,19 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                   },
                   child: const Text('Batal'),
                 ),
+
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: brown,
                     foregroundColor: Colors.white,
                   ),
+
                   onPressed: () {
                     if (formKey.currentState!.validate()) {
                       Navigator.pop(dialogContext, true);
                     }
                   },
+
                   child: const Text('Simpan'),
                 ),
               ],
@@ -341,6 +438,10 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
         );
       },
     );
+
+    // =========================
+    // SIMPAN DATA MEMBER
+    // =========================
 
     if (simpan == true) {
       try {
@@ -361,15 +462,14 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
 
           await db.insertPelanggan(dataMember);
         } else {
-          dataMember['kode_member'] = member['kode_member'];
+          dataMember['kode_member'] =
+              member['kode_member'];
 
           await db.updatePelanggan(
             member['id'] as int,
             dataMember,
           );
         }
-
-        await muatMember();
 
         if (!mounted) return;
 
@@ -386,7 +486,11 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
         if (!mounted) return;
 
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menyimpan member: $e')),
+          SnackBar(
+            content: Text(
+              'Gagal menyimpan member: $e',
+            ),
+          ),
         );
       }
     }
@@ -396,6 +500,10 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
     alamatController.dispose();
   }
 
+  // =========================
+  // HAPUS MEMBER
+  // =========================
+
   Future<void> hapusMember(
     Map<String, dynamic> member,
   ) async {
@@ -404,10 +512,12 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Hapus Member?'),
+
           content: Text(
             'Apakah kamu yakin ingin menghapus '
             '${member['nama_pelanggan']}?',
           ),
+
           actions: [
             TextButton(
               onPressed: () {
@@ -415,14 +525,17 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
               },
               child: const Text('Batal'),
             ),
+
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.red,
                 foregroundColor: Colors.white,
               ),
+
               onPressed: () {
                 Navigator.pop(dialogContext, true);
               },
+
               child: const Text('Hapus'),
             ),
           ],
@@ -432,8 +545,9 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
 
     if (konfirmasi == true) {
       try {
-        await db.deletePelanggan(member['id'] as int);
-        await muatMember();
+        await db.deletePelanggan(
+          member['id'] as int,
+        );
 
         if (!mounted) return;
 
@@ -446,48 +560,71 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
         if (!mounted) return;
 
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menghapus member: $e')),
+          SnackBar(
+            content: Text(
+              'Gagal menghapus member: $e',
+            ),
+          ),
         );
       }
     }
   }
 
+  // =========================
+  // TAMPILAN HALAMAN
+  // =========================
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: cream,
+
       appBar: AppBar(
         backgroundColor: cream,
         foregroundColor: darkBrown,
         elevation: 0,
+
         title: const Text(
           'Kelola Member',
-          style: TextStyle(fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
+
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => tampilkanForm(),
         backgroundColor: brown,
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.person_add_alt_1),
+        icon: const Icon(
+          Icons.person_add_alt_1,
+        ),
         label: const Text('Tambah Member'),
       ),
+
       body: RefreshIndicator(
         onRefresh: muatMember,
+
         child: sedangMemuat
             ? const Center(
-                child: CircularProgressIndicator(color: brown),
+                child: CircularProgressIndicator(
+                  color: brown,
+                ),
               )
+
             : daftarMember.isEmpty
                 ? ListView(
                     children: const [
                       SizedBox(height: 120),
+
                       Icon(
                         Icons.people_outline,
                         size: 75,
                         color: Colors.brown,
                       ),
+
                       SizedBox(height: 15),
+
                       Center(
                         child: Text(
                           'Belum ada member BOLON COFFEE',
@@ -497,65 +634,93 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                           ),
                         ),
                       ),
+
                       SizedBox(height: 8),
+
                       Center(
                         child: Text(
                           'Tekan tombol Tambah Member untuk memulai.',
-                          style: TextStyle(color: Colors.brown),
+                          style: TextStyle(
+                            color: Colors.brown,
+                          ),
                         ),
                       ),
                     ],
                   )
+
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(
-                      16, 16, 16, 90,
+                      16,
+                      16,
+                      16,
+                      90,
                     ),
+
                     itemCount: daftarMember.length,
+
                     itemBuilder: (context, index) {
                       final member = daftarMember[index];
 
                       final lat =
-                          (member['latitude'] as num?)?.toDouble();
+                          (member['latitude'] as num?)
+                              ?.toDouble();
+
                       final lng =
-                          (member['longitude'] as num?)?.toDouble();
+                          (member['longitude'] as num?)
+                              ?.toDouble();
 
                       return Card(
                         color: Colors.white,
                         elevation: 2,
-                        margin: const EdgeInsets.only(bottom: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+
+                        margin: const EdgeInsets.only(
+                          bottom: 12,
                         ),
+
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(16),
+                        ),
+
                         child: Padding(
                           padding: const EdgeInsets.all(15),
+
                           child: Row(
                             children: [
                               const CircleAvatar(
                                 radius: 25,
-                                backgroundColor: Color(0xFFD7B899),
+                                backgroundColor:
+                                    Color(0xFFD7B899),
+
                                 child: Icon(
                                   Icons.person,
                                   color: darkBrown,
                                   size: 28,
                                 ),
                               ),
+
                               const SizedBox(width: 13),
+
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.start,
+
                                   children: [
                                     Text(
                                       member['nama_pelanggan']
                                               ?.toString() ??
                                           '',
                                       style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight:
+                                            FontWeight.bold,
                                         fontSize: 15,
                                         color: darkBrown,
                                       ),
                                     ),
+
                                     const SizedBox(height: 5),
+
                                     Text(
                                       'ID: ${member['kode_member'] ?? '-'}',
                                       style: const TextStyle(
@@ -563,18 +728,24 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                                         color: Colors.brown,
                                       ),
                                     ),
+
                                     const SizedBox(height: 4),
+
                                     Text(
-                                      member['nomor_wa']?.toString() ?? '',
+                                      member['nomor_wa']
+                                              ?.toString() ??
+                                          '',
                                       style: const TextStyle(
                                         fontSize: 13,
                                         color: Colors.black87,
                                       ),
                                     ),
+
                                     if ((member['alamat'] ?? '')
                                         .toString()
                                         .isNotEmpty) ...[
                                       const SizedBox(height: 4),
+
                                       Text(
                                         member['alamat'].toString(),
                                         style: const TextStyle(
@@ -583,57 +754,82 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                                         ),
                                       ),
                                     ],
+
                                     const SizedBox(height: 7),
+
                                     const Text(
                                       'MEMBER AKTIF',
                                       style: TextStyle(
                                         fontSize: 10,
                                         color: Colors.green,
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight:
+                                            FontWeight.bold,
                                       ),
                                     ),
-                                    if (lat != null && lng != null)
+
+                                    if (lat != null &&
+                                        lng != null)
                                       TextButton.icon(
                                         style: TextButton.styleFrom(
                                           padding: EdgeInsets.zero,
                                           foregroundColor: brown,
                                         ),
+
                                         onPressed: () {
-                                          bukaGoogleMaps(lat, lng);
+                                          bukaGoogleMaps(
+                                            lat,
+                                            lng,
+                                          );
                                         },
+
                                         icon: const Icon(
                                           Icons.location_on,
                                           size: 16,
                                         ),
+
                                         label: const Text(
                                           'Lihat Lokasi',
-                                          style: TextStyle(fontSize: 12),
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                          ),
                                         ),
                                       ),
                                   ],
                                 ),
                               ),
+
                               PopupMenuButton<String>(
                                 onSelected: (value) {
                                   if (value == 'edit') {
-                                    tampilkanForm(member: member);
+                                    tampilkanForm(
+                                      member: member,
+                                    );
                                   } else if (value == 'hapus') {
                                     hapusMember(member);
                                   }
                                 },
+
                                 itemBuilder: (context) => const [
                                   PopupMenuItem(
                                     value: 'edit',
+
                                     child: Row(
                                       children: [
-                                        Icon(Icons.edit, size: 18),
+                                        Icon(
+                                          Icons.edit,
+                                          size: 18,
+                                        ),
+
                                         SizedBox(width: 8),
+
                                         Text('Edit'),
                                       ],
                                     ),
                                   ),
+
                                   PopupMenuItem(
                                     value: 'hapus',
+
                                     child: Row(
                                       children: [
                                         Icon(
@@ -641,7 +837,9 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                                           color: Colors.red,
                                           size: 18,
                                         ),
+
                                         SizedBox(width: 8),
+
                                         Text('Hapus'),
                                       ],
                                     ),

@@ -1,5 +1,4 @@
 
-
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
@@ -24,6 +23,7 @@ class _LaporanPenjualanPageState
 
   bool loading = true;
   bool exporting = false;
+  bool _sedangMemuat = false;
 
   String periode = 'Hari Ini';
 
@@ -44,8 +44,31 @@ class _LaporanPenjualanPageState
   @override
   void initState() {
     super.initState();
+
+    DatabaseHelper.perubahanData.addListener(_onPerubahanData);
+
     _muatTransaksi();
   }
+
+  // =====================================================
+  // SINKRONISASI OTOMATIS
+  // =====================================================
+
+  void _onPerubahanData() {
+    if (!mounted || _sedangMemuat) return;
+
+    _muatTransaksi();
+  }
+
+  @override
+  void dispose() {
+    DatabaseHelper.perubahanData.removeListener(_onPerubahanData);
+    super.dispose();
+  }
+
+  // =====================================================
+  // FORMAT ANGKA DAN TANGGAL
+  // =====================================================
 
   String rupiah(num angka) {
     final nilai = angka.round().toString();
@@ -64,8 +87,39 @@ class _LaporanPenjualanPageState
     return double.tryParse(nilai.toString()) ?? 0;
   }
 
+  String formatTanggal(dynamic nilai) {
+    final tanggal = DateTime.tryParse(nilai.toString());
+
+    if (tanggal == null) return '-';
+
+    final t = tanggal.toLocal();
+
+    return '${t.day.toString().padLeft(2, '0')}/'
+        '${t.month.toString().padLeft(2, '0')}/'
+        '${t.year} '
+        '${t.hour.toString().padLeft(2, '0')}:'
+        '${t.minute.toString().padLeft(2, '0')}';
+  }
+
+  String _namaFilePdf() {
+    final sekarang = DateTime.now();
+
+    final tanggal =
+        '${sekarang.year}'
+        '${sekarang.month.toString().padLeft(2, '0')}'
+        '${sekarang.day.toString().padLeft(2, '0')}';
+
+    return 'laporan_penjualan_bolon_coffee_$tanggal.pdf';
+  }
+
+  // =====================================================
+  // MEMUAT TRANSAKSI
+  // =====================================================
+
   Future<void> _muatTransaksi() async {
-    if (!mounted) return;
+    if (!mounted || _sedangMemuat) return;
+
+    _sedangMemuat = true;
 
     setState(() => loading = true);
 
@@ -86,8 +140,14 @@ class _LaporanPenjualanPageState
           content: Text('Gagal memuat laporan: $e'),
         ),
       );
+    } finally {
+      _sedangMemuat = false;
     }
   }
+
+  // =====================================================
+  // FILTER PERIODE DAN PERHITUNGAN LAPORAN
+  // =====================================================
 
   Future<void> _terapkanFilter() async {
     final sekarang = DateTime.now();
@@ -164,31 +224,6 @@ class _LaporanPenjualanPageState
     });
   }
 
-  String formatTanggal(dynamic nilai) {
-    final tanggal = DateTime.tryParse(nilai.toString());
-
-    if (tanggal == null) return '-';
-
-    final t = tanggal.toLocal();
-
-    return '${t.day.toString().padLeft(2, '0')}/'
-        '${t.month.toString().padLeft(2, '0')}/'
-        '${t.year} '
-        '${t.hour.toString().padLeft(2, '0')}:'
-        '${t.minute.toString().padLeft(2, '0')}';
-  }
-
-  String _namaFilePdf() {
-    final sekarang = DateTime.now();
-
-    final tanggal =
-        '${sekarang.year}'
-        '${sekarang.month.toString().padLeft(2, '0')}'
-        '${sekarang.day.toString().padLeft(2, '0')}';
-
-    return 'laporan_penjualan_bolon_coffee_$tanggal.pdf';
-  }
-
   // =====================================================
   // MEMBUAT DOKUMEN PDF
   // =====================================================
@@ -196,7 +231,6 @@ class _LaporanPenjualanPageState
   Future<Uint8List> _buatPdf() async {
     final pdf = pw.Document();
 
-    // Mengambil detail setiap transaksi.
     final List<Map<String, dynamic>> dataLengkap = [];
 
     for (final transaksi in transaksiTampil) {
@@ -282,9 +316,7 @@ class _LaporanPenjualanPageState
             pw.Center(
               child: pw.Text(
                 'BOLON COFFEE',
-                style: const pw.TextStyle(
-                  fontSize: 12,
-                ),
+                style: const pw.TextStyle(fontSize: 12),
               ),
             ),
 
@@ -294,8 +326,7 @@ class _LaporanPenjualanPageState
               padding: const pw.EdgeInsets.all(12),
               decoration: pw.BoxDecoration(
                 color: PdfColors.brown50,
-                borderRadius:
-                    pw.BorderRadius.circular(8),
+                borderRadius: pw.BorderRadius.circular(8),
               ),
               child: pw.Column(
                 crossAxisAlignment:
@@ -421,8 +452,7 @@ class _LaporanPenjualanPageState
                   border: pw.Border.all(
                     color: PdfColors.grey400,
                   ),
-                  borderRadius:
-                      pw.BorderRadius.circular(6),
+                  borderRadius: pw.BorderRadius.circular(6),
                 ),
                 child: pw.Column(
                   crossAxisAlignment:
@@ -536,9 +566,7 @@ class _LaporanPenjualanPageState
   // =====================================================
 
   Future<void> _prosesPdf({required bool cetak}) async {
-    if (exporting) return;
-
-    if (!mounted) return;
+    if (exporting || !mounted) return;
 
     setState(() => exporting = true);
 
@@ -635,8 +663,7 @@ class _LaporanPenjualanPageState
                       final nama =
                           produk['nama_produk'] ?? '-';
 
-                      final qty =
-                          produk['kuantitas'] ?? 0;
+                      final qty = produk['kuantitas'] ?? 0;
 
                       final subtotal =
                           angka(produk['subtotal']);
@@ -737,6 +764,10 @@ class _LaporanPenjualanPageState
       ),
     );
   }
+
+  // =====================================================
+  // KARTU RINGKASAN
+  // =====================================================
 
   Widget _kartuRingkasan(
     String judul,
@@ -922,7 +953,6 @@ class _LaporanPenjualanPageState
 
               const SizedBox(height: 22),
 
-              // TOMBOL EXPORT PDF
               Row(
                 children: [
                   Expanded(

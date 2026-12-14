@@ -1,6 +1,7 @@
 
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import 'package:flutter/foundation.dart';
 
 // Database utama BOLON COFFEE
 class DatabaseHelper {
@@ -10,6 +11,19 @@ class DatabaseHelper {
 
   DatabaseHelper._init();
 
+  // ==========================================
+  // SISTEM SINKRONISASI DATA
+  // ==========================================
+
+  // Semua halaman dapat mendengarkan perubahan ini.
+  static final ValueNotifier<int> perubahanData =
+      ValueNotifier<int>(0);
+
+  // Panggil setelah perubahan database berhasil.
+  static void beriTahuPerubahan() {
+    perubahanData.value++;
+  }
+
   Future<Database> get database async {
     if (_database != null) return _database!;
 
@@ -17,7 +31,10 @@ class DatabaseHelper {
     return _database!;
   }
 
-  // Membuka database
+  // ==========================================
+  // MEMBUKA DATABASE
+  // ==========================================
+
   Future<Database> _initDB(String fileName) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, fileName);
@@ -33,7 +50,10 @@ class DatabaseHelper {
     );
   }
 
-  // Migrasi database versi lama ke versi baru
+  // ==========================================
+  // MIGRASI DATABASE
+  // ==========================================
+
   Future<void> _upgradeDB(
     Database db,
     int oldVersion,
@@ -65,7 +85,6 @@ class DatabaseHelper {
     }
 
     // Migrasi versi 2 ke versi 3
-    // Menambahkan alamat dan koordinat Google Maps
     if (oldVersion < 3) {
       await db.execute(
         'ALTER TABLE pelanggan ADD COLUMN alamat TEXT',
@@ -88,7 +107,7 @@ class DatabaseHelper {
       );
     }
 
-    // Migrasi versi 4
+    // Migrasi versi 3 ke versi 4
     if (oldVersion < 4) {
       await db.execute('''
         ALTER TABLE produk
@@ -96,9 +115,7 @@ class DatabaseHelper {
       ''');
     }
 
-    // Migrasi versi 5
-    // Menambahkan harga normal dan persentase diskon
-    // pada detail transaksi
+    // Migrasi versi 4 ke versi 5
     if (oldVersion < 5) {
       await db.execute('''
         ALTER TABLE detail_transaksi
@@ -110,7 +127,6 @@ class DatabaseHelper {
         ADD COLUMN diskon_persen REAL NOT NULL DEFAULT 0
       ''');
 
-      // Mengisi harga normal untuk transaksi lama
       await db.execute('''
         UPDATE detail_transaksi
         SET harga_normal = harga
@@ -119,7 +135,10 @@ class DatabaseHelper {
     }
   }
 
-  // Membuat seluruh tabel database baru
+  // ==========================================
+  // MEMBUAT TABEL DATABASE BARU
+  // ==========================================
+
   Future<void> _createDB(Database db, int version) async {
     // 1. Tabel Produk
     await db.execute('''
@@ -244,7 +263,7 @@ class DatabaseHelper {
       )
     ''');
 
-    // Index untuk mempercepat pencarian
+    // Index database
     await db.execute('''
       CREATE INDEX idx_produk_kategori
       ON produk(kategori)
@@ -265,7 +284,7 @@ class DatabaseHelper {
       ON transaksi(id_pelanggan)
     ''');
 
-    // Data awal profil toko
+    // Profil toko awal
     await db.insert('profil_toko', {
       'id': 1,
       'nama_toko': 'BOLON COFFEE',
@@ -275,9 +294,9 @@ class DatabaseHelper {
     });
   }
 
-  // =========================
+  // ==========================================
   // DATA PRODUK
-  // =========================
+  // ==========================================
 
   Future<List<Map<String, dynamic>>> getProduk() async {
     final db = await database;
@@ -292,10 +311,49 @@ class DatabaseHelper {
 
   Future<int> insertProduk(Map<String, dynamic> data) async {
     final db = await database;
-    return await db.insert('produk', data);
+    final hasil = await db.insert('produk', data);
+
+    beriTahuPerubahan();
+    return hasil;
   }
 
-  // Memasukkan 8 menu awal BOLON COFFEE
+  Future<int> updateProduk(
+    int id,
+    Map<String, dynamic> data,
+  ) async {
+    final db = await database;
+
+    final hasil = await db.update(
+      'produk',
+      data,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+
+    if (hasil > 0) beriTahuPerubahan();
+
+    return hasil;
+  }
+
+  Future<int> deleteProduk(int id) async {
+    final db = await database;
+
+    final hasil = await db.update(
+      'produk',
+      {'aktif': 0},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+
+    if (hasil > 0) beriTahuPerubahan();
+
+    return hasil;
+  }
+
+  // ==========================================
+  // MENU AWAL BOLON COFFEE
+  // ==========================================
+
   Future<void> isiMenuAwal() async {
     final db = await database;
 
@@ -393,10 +451,14 @@ class DatabaseHelper {
         await txn.insert('produk', menu);
       }
     });
+
+    beriTahuPerubahan();
   }
 
-  // Memasukkan 25 menu tambahan BOLON COFFEE
-  // Tidak menggandakan produk dan tidak menimpa data lama.
+  // ==========================================
+  // 25 MENU TAMBAHAN
+  // ==========================================
+
   Future<void> isiMenuTambahan() async {
     final db = await database;
 
@@ -547,7 +609,7 @@ class DatabaseHelper {
         'kategori': 'Dessert',
         'harga_modal': 0,
         'harga_jual': 20000,
-      },
+        },
       {
         'kode_produk': 'BC029',
         'nama_produk': 'Classic Cheesecake',
@@ -585,6 +647,8 @@ class DatabaseHelper {
       },
     ];
 
+    bool adaPerubahan = false;
+
     await db.transaction((txn) async {
       for (final menu in daftarMenu) {
         final produkSudahAda = await txn.query(
@@ -595,9 +659,7 @@ class DatabaseHelper {
           limit: 1,
         );
 
-        if (produkSudahAda.isNotEmpty) {
-          continue;
-        }
+        if (produkSudahAda.isNotEmpty) continue;
 
         await txn.insert('produk', {
           ...menu,
@@ -605,38 +667,17 @@ class DatabaseHelper {
           'stok_minimum': 5,
           'aktif': 1,
         });
+
+        adaPerubahan = true;
       }
     });
+
+    if (adaPerubahan) beriTahuPerubahan();
   }
 
-  Future<int> updateProduk(
-    int id,
-    Map<String, dynamic> data,
-  ) async {
-    final db = await database;
-
-    return await db.update(
-      'produk',
-      data,
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  }
-
-  Future<int> deleteProduk(int id) async {
-    final db = await database;
-
-    return await db.update(
-      'produk',
-      {'aktif': 0},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  }
-
-  // =========================
+  // ==========================================
   // DATA KARYAWAN
-  // =========================
+  // ==========================================
 
   Future<List<Map<String, dynamic>>> getKaryawan() async {
     final db = await database;
@@ -651,7 +692,10 @@ class DatabaseHelper {
 
   Future<int> insertKaryawan(Map<String, dynamic> data) async {
     final db = await database;
-    return await db.insert('karyawan', data);
+    final hasil = await db.insert('karyawan', data);
+
+    beriTahuPerubahan();
+    return hasil;
   }
 
   Future<int> updateKaryawan(
@@ -660,17 +704,21 @@ class DatabaseHelper {
   ) async {
     final db = await database;
 
-    return await db.update(
+    final hasil = await db.update(
       'karyawan',
       data,
       where: 'id = ?',
       whereArgs: [id],
     );
+
+    if (hasil > 0) beriTahuPerubahan();
+
+    return hasil;
   }
 
-  // =========================
+  // ==========================================
   // DATA PELANGGAN DAN MEMBER
-  // =========================
+  // ==========================================
 
   Future<List<Map<String, dynamic>>> getPelanggan() async {
     final db = await database;
@@ -712,11 +760,14 @@ class DatabaseHelper {
   ) async {
     final db = await database;
 
-    return await db.insert(
+    final hasil = await db.insert(
       'pelanggan',
       data,
       conflictAlgorithm: ConflictAlgorithm.abort,
     );
+
+    beriTahuPerubahan();
+    return hasil;
   }
 
   Future<int> updatePelanggan(
@@ -725,27 +776,35 @@ class DatabaseHelper {
   ) async {
     final db = await database;
 
-    return await db.update(
+    final hasil = await db.update(
       'pelanggan',
       data,
       where: 'id = ?',
       whereArgs: [id],
     );
+
+    if (hasil > 0) beriTahuPerubahan();
+
+    return hasil;
   }
 
   Future<int> deletePelanggan(int id) async {
     final db = await database;
 
-    return await db.delete(
+    final hasil = await db.delete(
       'pelanggan',
       where: 'id = ?',
       whereArgs: [id],
     );
+
+    if (hasil > 0) beriTahuPerubahan();
+
+    return hasil;
   }
 
-  // =========================
+  // ==========================================
   // PENGELOLAAN STOK
-  // =========================
+  // ==========================================
 
   Future<void> ubahStok({
     required int idProduk,
@@ -812,11 +871,13 @@ class DatabaseHelper {
         'catatan': catatan,
       });
     });
+
+    beriTahuPerubahan();
   }
 
-  // =========================
+  // ==========================================
   // MENYIMPAN TRANSAKSI
-  // =========================
+  // ==========================================
 
   Future<int> simpanTransaksi({
     required Map<String, dynamic> transaksi,
@@ -828,7 +889,7 @@ class DatabaseHelper {
       throw StateError('Keranjang masih kosong.');
     }
 
-    return await db.transaction((txn) async {
+    final idTransaksi = await db.transaction((txn) async {
       // Periksa ketersediaan stok
       for (final item in detail) {
         final produk = await txn.query(
@@ -852,7 +913,7 @@ class DatabaseHelper {
         }
       }
 
-      // Validasi pelanggan jika transaksi menggunakan member
+      // Validasi pelanggan
       final idPelanggan = transaksi['id_pelanggan'];
 
       if (idPelanggan != null) {
@@ -875,7 +936,7 @@ class DatabaseHelper {
       }
 
       // Simpan transaksi utama
-      final idTransaksi = await txn.insert(
+      final idBaru = await txn.insert(
         'transaksi',
         transaksi,
       );
@@ -886,7 +947,7 @@ class DatabaseHelper {
           'detail_transaksi',
           {
             ...item,
-            'id_transaksi': idTransaksi,
+            'id_transaksi': idBaru,
           },
         );
 
@@ -912,13 +973,18 @@ class DatabaseHelper {
         });
       }
 
-      return idTransaksi;
+      return idBaru;
     });
+
+    // Beri tahu seluruh halaman setelah transaksi berhasil.
+    beriTahuPerubahan();
+
+    return idTransaksi;
   }
 
-  // =========================
+  // ==========================================
   // RIWAYAT TRANSAKSI
-  // =========================
+  // ==========================================
 
   Future<List<Map<String, dynamic>>> getTransaksi() async {
     final db = await database;
@@ -952,9 +1018,9 @@ class DatabaseHelper {
     );
   }
 
-  // =========================
+  // ==========================================
   // PROFIL TOKO
-  // =========================
+  // ==========================================
 
   Future<Map<String, dynamic>?> getProfilToko() async {
     final db = await database;
@@ -974,7 +1040,7 @@ class DatabaseHelper {
   ) async {
     final db = await database;
 
-    return await db.update(
+    final hasil = await db.update(
       'profil_toko',
       {
         ...data,
@@ -982,11 +1048,15 @@ class DatabaseHelper {
       },
       where: 'id = 1',
     );
+
+    if (hasil > 0) beriTahuPerubahan();
+
+    return hasil;
   }
 
-  // =========================
+  // ==========================================
   // RINGKASAN DASHBOARD
-  // =========================
+  // ==========================================
 
   Future<Map<String, dynamic>> getRingkasanHariIni() async {
     final db = await database;
@@ -1020,7 +1090,10 @@ class DatabaseHelper {
     };
   }
 
-  // Menutup database
+  // ==========================================
+  // MENUTUP DATABASE
+  // ==========================================
+
   Future<void> close() async {
     if (_database != null) {
       await _database!.close();

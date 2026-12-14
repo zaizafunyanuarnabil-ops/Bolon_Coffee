@@ -31,6 +31,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
 
   bool _loading = true;
   bool _menyimpan = false;
+  bool _memuatUlang = false;
 
   String _kategori = 'Semua';
   String _pencarian = '';
@@ -51,13 +52,49 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
   @override
   void initState() {
     super.initState();
-    _muatProduk();
-    _muatKaryawan();
-    _muatMember();
+    _inisialisasiData();
+  }
+
+  Future<void> _inisialisasiData() async {
+    await Future.wait([
+      _muatProduk(),
+      _muatKaryawan(),
+      _muatMember(),
+    ]);
+
+    if (!mounted) return;
+
+    // Listener dipasang setelah pemuatan awal selesai.
+    // Ini mencegah proses penambahan kasir default memicu
+    // pemuatan ulang berulang kali.
+    DatabaseHelper.perubahanData.addListener(_onPerubahanData);
+  }
+
+  void _onPerubahanData() {
+    if (!mounted || _memuatUlang) return;
+
+    _muatSemuaData();
+  }
+
+  Future<void> _muatSemuaData() async {
+    if (!mounted) return;
+
+    _memuatUlang = true;
+
+    try {
+      await Future.wait([
+        _muatProduk(),
+        _muatKaryawan(),
+        _muatMember(),
+      ]);
+    } finally {
+      _memuatUlang = false;
+    }
   }
 
   @override
   void dispose() {
+    DatabaseHelper.perubahanData.removeListener(_onPerubahanData);
     _searchController.dispose();
     super.dispose();
   }
@@ -71,6 +108,40 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
       final data = await DatabaseHelper.instance.getProduk();
 
       if (!mounted) return;
+
+      // Sinkronkan isi keranjang dengan data produk terbaru.
+      final produkTerbaru = {
+        for (final item in data) item['id'] as int: item,
+      };
+
+      final idKeranjang = _keranjang.keys.toList();
+
+      for (final id in idKeranjang) {
+        final produk = produkTerbaru[id];
+
+        // Produk yang sudah dihapus dikeluarkan dari keranjang.
+        if (produk == null) {
+          _keranjang.remove(id);
+          continue;
+        }
+
+        final stok = (produk['stok'] as num).toInt();
+        final jumlah = _keranjang[id]!['jumlah'] as int;
+
+        // Jika stok berkurang, sesuaikan jumlah keranjang.
+        if (stok <= 0) {
+          _keranjang.remove(id);
+          continue;
+        }
+
+        if (jumlah > stok) {
+          _keranjang[id]!['jumlah'] = stok;
+        }
+
+        // Perbarui harga, diskon, nama, dan data produk lainnya.
+        _keranjang[id]!['produk'] =
+            Map<String, dynamic>.from(produk);
+      }
 
       setState(() {
         _produk = data;
@@ -116,8 +187,13 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
       setState(() {
         _karyawan = data;
 
-        if (_idKaryawanAktif == null && data.isNotEmpty) {
-          _idKaryawanAktif = data.first['id'] as int;
+        final kasirMasihAda = data.any(
+          (item) => item['id'] == _idKaryawanAktif,
+        );
+
+        if (!kasirMasihAda) {
+          _idKaryawanAktif =
+              data.isNotEmpty ? data.first['id'] as int : null;
         }
       });
     } catch (e) {
@@ -134,6 +210,16 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
 
       setState(() {
         _member = data;
+
+        // Jika member yang dipilih sudah tidak ada,
+        // kembalikan pilihan menjadi pelanggan umum.
+        final memberMasihAda = data.any(
+          (item) => item['id'] == _idMemberAktif,
+        );
+
+        if (!memberMasihAda) {
+          _idMemberAktif = null;
+        }
       });
     } catch (e) {
       if (!mounted) return;
@@ -475,6 +561,8 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
   }
 
   void _pesan(String pesan) {
+    if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(pesan)),
     );
@@ -610,6 +698,8 @@ Kembalian: ${_rupiah(kembalian)}
     setState(() {
       if (_keranjang.containsKey(id)) {
         _keranjang[id]!['jumlah'] = jumlah + 1;
+        _keranjang[id]!['produk'] =
+            Map<String, dynamic>.from(produk);
       } else {
         _keranjang[id] = {
           'produk': Map<String, dynamic>.from(produk),
@@ -693,6 +783,47 @@ Kembalian: ${_rupiah(kembalian)}
       return;
     }
 
+    // Ambil ulang data sebelum transaksi agar harga dan stok
+    // yang dipakai tidak berasal dari data keranjang yang sudah lama.
+    try {
+      final produkTerbaru =
+          await DatabaseHelper.instance.getProduk();
+
+      if (!mounted) return;
+
+      final daftarTerbaru = {
+        for (final item in produkTerbaru) item['id'] as int: item,
+      };
+
+      for (final entry in _keranjang.entries) {
+        final produk = daftarTerbaru[entry.key];
+
+        if (produk == null) {
+          _pesan('Salah satu produk dalam keranjang sudah dihapus.');
+          await _muatProduk();
+          return;
+        }
+
+        final stok = (produk['stok'] as num).toInt();
+        final jumlah = entry.value['jumlah'] as int;
+
+        if (stok < jumlah) {
+          _pesan(
+            'Stok ${produk['nama_produk']} tidak mencukupi. '
+            'Stok tersedia: $stok.',
+          );
+          await _muatProduk();
+          return;
+        }
+
+        entry.value['produk'] =
+            Map<String, dynamic>.from(produk);
+      }
+    } catch (e) {
+      _pesan('Gagal memeriksa stok terbaru: $e');
+      return;
+    }
+
     final subtotal = _subtotalNormal;
     final diskon = _totalDiskon;
     final total = _totalBelanja;
@@ -702,17 +833,24 @@ Kembalian: ${_rupiah(kembalian)}
       return;
     }
 
-    final kasirTerpilih = _karyawan.firstWhere(
+    final kasirTerpilih = _karyawan.where(
       (item) => item['id'] == _idKaryawanAktif,
     );
 
-    final namaKasir = kasirTerpilih['nama_karyawan'].toString();
+    if (kasirTerpilih.isEmpty) {
+      _pesan('Data kasir tidak ditemukan. Silakan pilih kasir kembali.');
+      await _muatKaryawan();
+      return;
+    }
+
+    final namaKasir =
+        kasirTerpilih.first['nama_karyawan'].toString();
 
     final memberTerpilih = _idMemberAktif == null
         ? null
-        : _member.firstWhere(
+        : _member.where(
             (item) => item['id'] == _idMemberAktif,
-          );
+          ).firstOrNull;
 
     setState(() => _menyimpan = true);
 
@@ -774,9 +912,9 @@ Kembalian: ${_rupiah(kembalian)}
         _menyimpan = false;
       });
 
-      await _muatProduk();
-
-      if (!mounted) return;
+      // DatabaseHelper.simpanTransaksi sudah memicu
+      // perubahanData setelah transaksi berhasil.
+      // Listener akan memperbarui stok secara otomatis.
 
       _tampilkanTransaksiBerhasil(
         nomorFaktur: nomorFaktur,
@@ -1041,6 +1179,8 @@ Kembalian: ${_rupiah(kembalian)}
                     child: TextButton(
                       onPressed: () {
                         Navigator.pop(dialogContext);
+
+                        if (!mounted) return;
 
                         setState(() {
                           _idMemberAktif = null;
