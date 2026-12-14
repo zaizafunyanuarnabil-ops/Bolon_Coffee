@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 2,
+      version: 5,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -39,6 +39,7 @@ class DatabaseHelper {
     int oldVersion,
     int newVersion,
   ) async {
+    // Migrasi versi 1 ke versi 2
     if (oldVersion < 2) {
       await db.execute('''
         CREATE TABLE pelanggan (
@@ -62,6 +63,60 @@ class DatabaseHelper {
         ON transaksi(id_pelanggan)
       ''');
     }
+
+    // Migrasi versi 2 ke versi 3
+    // Menambahkan alamat dan koordinat Google Maps
+    if (oldVersion < 3) {
+      await db.execute(
+        'ALTER TABLE pelanggan ADD COLUMN alamat TEXT',
+      );
+
+      await db.execute(
+        'ALTER TABLE pelanggan ADD COLUMN latitude REAL',
+      );
+
+      await db.execute(
+        'ALTER TABLE pelanggan ADD COLUMN longitude REAL',
+      );
+
+      await db.execute(
+        'ALTER TABLE profil_toko ADD COLUMN latitude REAL',
+      );
+
+      await db.execute(
+        'ALTER TABLE profil_toko ADD COLUMN longitude REAL',
+      );
+    }
+
+    // Migrasi versi 4
+    if (oldVersion < 4) {
+      await db.execute('''
+        ALTER TABLE produk
+        ADD COLUMN diskon REAL NOT NULL DEFAULT 0
+      ''');
+    }
+
+    // Migrasi versi 5
+    // Menambahkan harga normal dan persentase diskon
+    // pada detail transaksi
+    if (oldVersion < 5) {
+      await db.execute('''
+        ALTER TABLE detail_transaksi
+        ADD COLUMN harga_normal REAL NOT NULL DEFAULT 0
+      ''');
+
+      await db.execute('''
+        ALTER TABLE detail_transaksi
+        ADD COLUMN diskon_persen REAL NOT NULL DEFAULT 0
+      ''');
+
+      // Mengisi harga normal untuk transaksi lama
+      await db.execute('''
+        UPDATE detail_transaksi
+        SET harga_normal = harga
+        WHERE harga_normal = 0
+      ''');
+    }
   }
 
   // Membuat seluruh tabel database baru
@@ -76,6 +131,7 @@ class DatabaseHelper {
         deskripsi TEXT,
         harga_modal REAL NOT NULL DEFAULT 0,
         harga_jual REAL NOT NULL,
+        diskon REAL NOT NULL DEFAULT 0,
         stok INTEGER NOT NULL DEFAULT 0 CHECK(stok >= 0),
         stok_minimum INTEGER NOT NULL DEFAULT 0,
         gambar_url TEXT,
@@ -108,6 +164,9 @@ class DatabaseHelper {
         nomor_wa TEXT NOT NULL,
         kode_member TEXT UNIQUE,
         status_member INTEGER NOT NULL DEFAULT 0,
+        alamat TEXT,
+        latitude REAL,
+        longitude REAL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     ''');
@@ -144,6 +203,8 @@ class DatabaseHelper {
         id_transaksi INTEGER NOT NULL,
         id_produk INTEGER,
         nama_produk TEXT NOT NULL,
+        harga_normal REAL NOT NULL DEFAULT 0,
+        diskon_persen REAL NOT NULL DEFAULT 0,
         harga REAL NOT NULL,
         kuantitas INTEGER NOT NULL,
         subtotal REAL NOT NULL,
@@ -162,6 +223,8 @@ class DatabaseHelper {
         alamat TEXT,
         nomor_wa TEXT,
         footer_struk TEXT,
+        latitude REAL,
+        longitude REAL,
         updated_at TEXT
       )
     ''');
@@ -338,9 +401,7 @@ class DatabaseHelper {
     final db = await database;
 
     final daftarMenu = [
-      // =========================
       // TEA
-      // =========================
       {
         'kode_produk': 'BC009',
         'nama_produk': 'Original Tea',
@@ -391,9 +452,7 @@ class DatabaseHelper {
         'harga_jual': 22000,
       },
 
-      // =========================
       // MAKANAN
-      // =========================
       {
         'kode_produk': 'BC016',
         'nama_produk': 'Chicken Katsu Rice Bowl',
@@ -437,9 +496,7 @@ class DatabaseHelper {
         'harga_jual': 30000,
       },
 
-      // =========================
       // SNACK
-      // =========================
       {
         'kode_produk': 'BC022',
         'nama_produk': 'French Fries',
@@ -483,9 +540,7 @@ class DatabaseHelper {
         'harga_jual': 30000,
       },
 
-      // =========================
       // DESSERT
-      // =========================
       {
         'kode_produk': 'BC028',
         'nama_produk': 'Chocolate Brownies',

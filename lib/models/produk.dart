@@ -6,7 +6,13 @@ class Produk {
   final String kategori;
   final String? deskripsi;
   final double hargaModal;
+
+  // Harga jual normal sebelum diskon.
   final double hargaJual;
+
+  // Persentase diskon, maksimal 50%.
+  final double diskon;
+
   final int stok;
   final int stokMinimum;
   final String? gambarUrl;
@@ -22,6 +28,7 @@ class Produk {
     this.deskripsi,
     this.hargaModal = 0,
     required this.hargaJual,
+    this.diskon = 0,
     this.stok = 0,
     this.stokMinimum = 0,
     this.gambarUrl,
@@ -29,6 +36,18 @@ class Produk {
     this.createdAt,
     this.updatedAt,
   });
+
+  // Menghitung nominal potongan harga.
+  double get potonganHarga {
+    final diskonValid = diskon.clamp(0, 50);
+    return (hargaJual * diskonValid / 100).roundToDouble();
+  }
+
+  // Menghitung harga setelah diskon.
+  // Jika diskon 0%, harga tetap normal.
+  double get hargaSetelahDiskon {
+    return hargaJual - potonganHarga;
+  }
 
   // Mengubah data produk menjadi Map untuk SQLite.
   Map<String, dynamic> toMap() {
@@ -40,6 +59,7 @@ class Produk {
       'deskripsi': deskripsi,
       'harga_modal': hargaModal,
       'harga_jual': hargaJual,
+      'diskon': diskon,
       'stok': stok,
       'stok_minimum': stokMinimum,
       'gambar_url': gambarUrl,
@@ -59,6 +79,7 @@ class Produk {
       deskripsi: map['deskripsi'] as String?,
       hargaModal: (map['harga_modal'] as num).toDouble(),
       hargaJual: (map['harga_jual'] as num).toDouble(),
+      diskon: (map['diskon'] as num?)?.toDouble() ?? 0,
       stok: map['stok'] as int,
       stokMinimum: map['stok_minimum'] as int,
       gambarUrl: map['gambar_url'] as String?,

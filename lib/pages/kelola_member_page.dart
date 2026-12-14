@@ -1,5 +1,8 @@
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import '../database/database_helper.dart';
 
 class KelolaMemberPage extends StatefulWidget {
@@ -48,6 +51,80 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
     }
   }
 
+  Future<Position?> ambilLokasi() async {
+    try {
+      bool layananAktif =
+          await Geolocator.isLocationServiceEnabled();
+
+      if (!layananAktif) {
+        throw Exception(
+          'Layanan lokasi belum aktif. Aktifkan GPS terlebih dahulu.',
+        );
+      }
+
+      LocationPermission izin =
+          await Geolocator.checkPermission();
+
+      if (izin == LocationPermission.denied) {
+        izin = await Geolocator.requestPermission();
+      }
+
+      if (izin == LocationPermission.denied) {
+        throw Exception('Izin akses lokasi ditolak.');
+      }
+
+      if (izin == LocationPermission.deniedForever) {
+        throw Exception(
+          'Izin lokasi ditolak permanen. Aktifkan melalui pengaturan perangkat.',
+        );
+      }
+
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return null;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal mengambil lokasi: $e')),
+      );
+
+      return null;
+    }
+  }
+
+  Future<void> bukaGoogleMaps(
+    double latitude,
+    double longitude,
+  ) async {
+    final url = Uri.parse(
+      'https://www.google.com/maps/search/?api=1&query=$latitude,$longitude',
+    );
+
+    try {
+      final berhasil = await launchUrl(
+        url,
+        mode: LaunchMode.externalApplication,
+      );
+
+      if (!berhasil && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Tidak dapat membuka Google Maps.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal membuka Google Maps: $e')),
+      );
+    }
+  }
+
   Future<void> tampilkanForm({
     Map<String, dynamic>? member,
   }) async {
@@ -59,117 +136,236 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
       text: member?['nomor_wa']?.toString() ?? '',
     );
 
+    final alamatController = TextEditingController(
+      text: member?['alamat']?.toString() ?? '',
+    );
+
     final formKey = GlobalKey<FormState>();
+
+    double? latitude = (member?['latitude'] as num?)?.toDouble();
+    double? longitude = (member?['longitude'] as num?)?.toDouble();
 
     final bool? simpan = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: cream,
-          title: Text(
-            member == null ? 'Tambah Member' : 'Edit Member',
-            style: const TextStyle(
-              color: darkBrown,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: namaController,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Member',
-                    prefixIcon: Icon(Icons.person_outline),
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Nama member wajib diisi';
-                    }
-                    return null;
-                  },
+        return StatefulBuilder(
+          builder: (context, ubahDialog) {
+            return AlertDialog(
+              backgroundColor: cream,
+              title: Text(
+                member == null ? 'Tambah Member' : 'Edit Member',
+                style: const TextStyle(
+                  color: darkBrown,
+                  fontWeight: FontWeight.bold,
                 ),
-                const SizedBox(height: 15),
-                TextFormField(
-                  controller: waController,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Nomor WhatsApp',
-                    prefixIcon: Icon(Icons.phone_android),
-                    hintText: 'Contoh: 081234567890',
-                    border: OutlineInputBorder(),
+              ),
+              content: SizedBox(
+                width: 450,
+                child: SingleChildScrollView(
+                  child: Form(
+                    key: formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextFormField(
+                          controller: namaController,
+                          decoration: const InputDecoration(
+                            labelText: 'Nama Member',
+                            prefixIcon: Icon(Icons.person_outline),
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (value) {
+                            if (value == null ||
+                                value.trim().isEmpty) {
+                              return 'Nama member wajib diisi';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 15),
+                        TextFormField(
+                          controller: waController,
+                          keyboardType: TextInputType.phone,
+                          decoration: const InputDecoration(
+                            labelText: 'Nomor WhatsApp',
+                            prefixIcon: Icon(Icons.phone_android),
+                            hintText: 'Contoh: 081234567890',
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (value) {
+                            final nomor = value?.trim() ?? '';
+
+                            if (nomor.isEmpty) {
+                              return 'Nomor WhatsApp wajib diisi';
+                            }
+
+                            if (!RegExp(r'^[0-9+]+$')
+                                .hasMatch(nomor)) {
+                              return 'Nomor WhatsApp tidak valid';
+                            }
+
+                            if (nomor.length < 10) {
+                              return 'Nomor WhatsApp terlalu pendek';
+                            }
+
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 15),
+                        TextFormField(
+                          controller: alamatController,
+                          maxLines: 2,
+                          decoration: const InputDecoration(
+                            labelText: 'Alamat Member',
+                            prefixIcon: Icon(Icons.location_on_outlined),
+                            hintText: 'Masukkan alamat member',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 15),
+
+                        // Tombol mengambil lokasi perangkat
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: brown,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 14,
+                              ),
+                            ),
+                            icon: const Icon(Icons.my_location),
+                            label: const Text('Ambil Lokasi Saya'),
+                            onPressed: () async {
+                              final posisi = await ambilLokasi();
+
+                              if (posisi != null) {
+                                ubahDialog(() {
+                                  latitude = posisi.latitude;
+                                  longitude = posisi.longitude;
+                                });
+                              }
+                            },
+                          ),
+                        ),
+
+                        const SizedBox(height: 10),
+
+                        // Menampilkan koordinat
+                        if (latitude != null &&
+                            longitude != null) ...[
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEDE5DC),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Column(
+                              crossAxisAlignment:
+                                  CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Lokasi berhasil diperoleh',
+                                  style: TextStyle(
+                                    color: Colors.green,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Latitude: ${latitude!.toStringAsFixed(6)}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: darkBrown,
+                                  ),
+                                ),
+                                Text(
+                                  'Longitude: ${longitude!.toStringAsFixed(6)}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: darkBrown,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+
+                          // Membuka Google Maps
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: brown,
+                              ),
+                              icon: const Icon(Icons.map_outlined),
+                              label: const Text('Buka Google Maps'),
+                              onPressed: () {
+                                bukaGoogleMaps(
+                                  latitude!,
+                                  longitude!,
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                  validator: (value) {
-                    final nomor = value?.trim() ?? '';
-
-                    if (nomor.isEmpty) {
-                      return 'Nomor WhatsApp wajib diisi';
-                    }
-
-                    if (!RegExp(r'^[0-9+]+$').hasMatch(nomor)) {
-                      return 'Nomor WhatsApp tidak valid';
-                    }
-
-                    if (nomor.length < 10) {
-                      return 'Nomor WhatsApp terlalu pendek';
-                    }
-
-                    return null;
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext, false);
                   },
+                  child: const Text('Batal'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: brown,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () {
+                    if (formKey.currentState!.validate()) {
+                      Navigator.pop(dialogContext, true);
+                    }
+                  },
+                  child: const Text('Simpan'),
                 ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: brown,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () {
-                if (formKey.currentState!.validate()) {
-                  Navigator.pop(dialogContext, true);
-                }
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
+            );
+          },
         );
       },
     );
 
     if (simpan == true) {
       try {
-        final nama = namaController.text.trim();
-        final nomor = waController.text.trim();
+        final dataMember = <String, dynamic>{
+          'nama_pelanggan': namaController.text.trim(),
+          'nomor_wa': waController.text.trim(),
+          'alamat': alamatController.text.trim(),
+          'latitude': latitude,
+          'longitude': longitude,
+          'status_member': 1,
+        };
 
         if (member == null) {
-          final kode = 'BC${DateTime.now().millisecondsSinceEpoch}';
+          final kode =
+              'BC${DateTime.now().millisecondsSinceEpoch}';
 
-          await db.insertPelanggan({
-            'nama_pelanggan': nama,
-            'nomor_wa': nomor,
-            'kode_member': kode,
-            'status_member': 1,
-          });
+          dataMember['kode_member'] = kode;
+
+          await db.insertPelanggan(dataMember);
         } else {
+          dataMember['kode_member'] = member['kode_member'];
+
           await db.updatePelanggan(
             member['id'] as int,
-            {
-              'nama_pelanggan': nama,
-              'nomor_wa': nomor,
-              'kode_member': member['kode_member'],
-              'status_member': 1,
-            },
+            dataMember,
           );
         }
 
@@ -197,16 +393,20 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
 
     namaController.dispose();
     waController.dispose();
+    alamatController.dispose();
   }
 
-  Future<void> hapusMember(Map<String, dynamic> member) async {
+  Future<void> hapusMember(
+    Map<String, dynamic> member,
+  ) async {
     final konfirmasi = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Hapus Member?'),
           content: Text(
-            'Apakah kamu yakin ingin menghapus ${member['nama_pelanggan']}?',
+            'Apakah kamu yakin ingin menghapus '
+            '${member['nama_pelanggan']}?',
           ),
           actions: [
             TextButton(
@@ -262,9 +462,7 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
         elevation: 0,
         title: const Text(
           'Kelola Member',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -309,10 +507,17 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                     ],
                   )
                 : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+                    padding: const EdgeInsets.fromLTRB(
+                      16, 16, 16, 90,
+                    ),
                     itemCount: daftarMember.length,
                     itemBuilder: (context, index) {
                       final member = daftarMember[index];
+
+                      final lat =
+                          (member['latitude'] as num?)?.toDouble();
+                      final lng =
+                          (member['longitude'] as num?)?.toDouble();
 
                       return Card(
                         color: Colors.white,
@@ -325,10 +530,10 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                           padding: const EdgeInsets.all(15),
                           child: Row(
                             children: [
-                              CircleAvatar(
+                              const CircleAvatar(
                                 radius: 25,
-                                backgroundColor: const Color(0xFFD7B899),
-                                child: const Icon(
+                                backgroundColor: Color(0xFFD7B899),
+                                child: Icon(
                                   Icons.person,
                                   color: darkBrown,
                                   size: 28,
@@ -337,10 +542,13 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                               const SizedBox(width: 13),
                               Expanded(
                                 child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      member['nama_pelanggan']?.toString() ?? '',
+                                      member['nama_pelanggan']
+                                              ?.toString() ??
+                                          '',
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 15,
@@ -363,6 +571,18 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                                         color: Colors.black87,
                                       ),
                                     ),
+                                    if ((member['alamat'] ?? '')
+                                        .toString()
+                                        .isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        member['alamat'].toString(),
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.brown,
+                                        ),
+                                      ),
+                                    ],
                                     const SizedBox(height: 7),
                                     const Text(
                                       'MEMBER AKTIF',
@@ -372,6 +592,24 @@ class _KelolaMemberPageState extends State<KelolaMemberPage> {
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
+                                    if (lat != null && lng != null)
+                                      TextButton.icon(
+                                        style: TextButton.styleFrom(
+                                          padding: EdgeInsets.zero,
+                                          foregroundColor: brown,
+                                        ),
+                                        onPressed: () {
+                                          bukaGoogleMaps(lat, lng);
+                                        },
+                                        icon: const Icon(
+                                          Icons.location_on,
+                                          size: 16,
+                                        ),
+                                        label: const Text(
+                                          'Lihat Lokasi',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),

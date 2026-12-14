@@ -1,5 +1,8 @@
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 
 import '../database/database_helper.dart';
 import '../helpers/struk_helper.dart';
@@ -15,6 +18,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
   static const Color brown = Color(0xFF795548);
   static const Color darkBrown = Color(0xFF4E342E);
   static const Color cream = Color(0xFFFAF7F2);
+  static const Color blue = Color(0xFF294B91);
 
   List<Map<String, dynamic>> _produk = [];
   List<Map<String, dynamic>> _karyawan = [];
@@ -138,10 +142,14 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
   }
 
   // =========================
-  // PILIH MEMBER DENGAN PENCARIAN
+  // PILIH MEMBER
   // =========================
 
   Future<void> _pilihMember() async {
+    await _muatMember();
+
+    if (!mounted) return;
+
     final controller = TextEditingController();
 
     final hasil = await showDialog<Map<String, dynamic>>(
@@ -154,7 +162,6 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
             final memberTampil = _member.where((member) {
               final nama =
                   member['nama_pelanggan'].toString().toLowerCase();
-
               final kode =
                   member['kode_member'].toString().toLowerCase();
 
@@ -180,15 +187,10 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                     TextField(
                       controller: controller,
                       autofocus: true,
-                      onChanged: (_) {
-                        setDialogState(() {});
-                      },
+                      onChanged: (_) => setDialogState(() {}),
                       decoration: InputDecoration(
                         hintText: 'Cari nama atau kode member...',
-                        prefixIcon: const Icon(
-                          Icons.search,
-                          color: brown,
-                        ),
+                        prefixIcon: const Icon(Icons.search, color: brown),
                         filled: true,
                         fillColor: cream,
                         border: OutlineInputBorder(
@@ -196,10 +198,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
-                    // PELANGGAN UMUM
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const CircleAvatar(
@@ -211,9 +210,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                       ),
                       title: const Text(
                         'Pelanggan Umum',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: TextStyle(fontWeight: FontWeight.bold),
                       ),
                       subtitle: const Text('Non-member'),
                       trailing: const Icon(
@@ -221,25 +218,14 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                         size: 16,
                       ),
                       onTap: () {
-                        Navigator.pop(
-                          dialogContext,
-                          {'id': null},
-                        );
+                        Navigator.pop(dialogContext, {'id': null});
                       },
                     ),
-
                     const Divider(),
-
-                    // DAFTAR MEMBER
                     Expanded(
                       child: memberTampil.isEmpty
                           ? const Center(
-                              child: Text(
-                                'Member tidak ditemukan.',
-                                style: TextStyle(
-                                  color: Colors.grey,
-                                ),
-                              ),
+                              child: Text('Member tidak ditemukan.'),
                             )
                           : ListView.builder(
                               itemCount: memberTampil.length,
@@ -271,9 +257,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
                                   onTap: () {
                                     Navigator.pop(
                                       dialogContext,
-                                      {
-                                        'id': member['id'],
-                                      },
+                                      {'id': member['id']},
                                     );
                                   },
                                 );
@@ -285,9 +269,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () {
-                    Navigator.pop(dialogContext);
-                  },
+                  onPressed: () => Navigator.pop(dialogContext),
                   child: const Text('Batal'),
                 ),
               ],
@@ -299,7 +281,6 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
 
     controller.dispose();
 
-    // Jika dialog dibatalkan, pilihan sebelumnya tidak berubah.
     if (hasil == null || !mounted) return;
 
     setState(() {
@@ -307,7 +288,6 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
     });
   }
 
-  // MENAMPILKAN MEMBER YANG SEDANG DIPILIH
   String get _labelMemberAktif {
     if (_idMemberAktif == null) {
       return 'Pelanggan Umum (Non-member)';
@@ -317,9 +297,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
       (item) => item['id'] == _idMemberAktif,
     );
 
-    if (daftar.isEmpty) {
-      return 'Pilih pelanggan';
-    }
+    if (daftar.isEmpty) return 'Pilih pelanggan';
 
     final member = daftar.first;
 
@@ -439,6 +417,22 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
     return 'Rp $hasil';
   }
 
+  double _hargaNormal(Map<String, dynamic> produk) {
+    return (produk['harga_jual'] as num).toDouble();
+  }
+
+  double _persentaseDiskon(Map<String, dynamic> produk) {
+    final diskon = (produk['diskon'] as num?)?.toDouble() ?? 0;
+    return diskon.clamp(0, 50).toDouble();
+  }
+
+  double _hargaSetelahDiskon(Map<String, dynamic> produk) {
+    final harga = _hargaNormal(produk);
+    final diskon = _persentaseDiskon(produk);
+
+    return harga - (harga * diskon / 100);
+  }
+
   int get _totalItem {
     return _keranjang.values.fold(
       0,
@@ -446,14 +440,25 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
     );
   }
 
-  double get _totalBelanja {
+  double get _subtotalNormal {
     return _keranjang.values.fold(0.0, (total, item) {
-      final harga =
-          (item['produk']['harga_jual'] as num).toDouble();
-
-      return total + harga * (item['jumlah'] as int);
+      final produk =
+          Map<String, dynamic>.from(item['produk'] as Map);
+      return total +
+          _hargaNormal(produk) * (item['jumlah'] as int);
     });
   }
+
+  double get _totalBelanja {
+    return _keranjang.values.fold(0.0, (total, item) {
+      final produk =
+          Map<String, dynamic>.from(item['produk'] as Map);
+      return total +
+          _hargaSetelahDiskon(produk) * (item['jumlah'] as int);
+    });
+  }
+
+  double get _totalDiskon => _subtotalNormal - _totalBelanja;
 
   List<Map<String, dynamic>> get _produkTampil {
     return _produk.where((produk) {
@@ -475,13 +480,126 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
     );
   }
 
+  String _formatTanggal(DateTime tanggal) {
+    return '${tanggal.day.toString().padLeft(2, '0')}/'
+        '${tanggal.month.toString().padLeft(2, '0')}/'
+        '${tanggal.year} '
+        '${tanggal.hour.toString().padLeft(2, '0')}:'
+        '${tanggal.minute.toString().padLeft(2, '0')}';
+  }
+
+  String _nomorWhatsApp(String? nomorWa) {
+    String nomor = (nomorWa ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+
+    if (nomor.startsWith('0')) {
+      nomor = '62${nomor.substring(1)}';
+    } else if (nomor.startsWith('8')) {
+      nomor = '62$nomor';
+    }
+
+    return nomor;
+  }
+
+  bool _nomorWhatsAppValid(Map<String, dynamic>? member) {
+    if (member == null) return false;
+
+    final nomor = _nomorWhatsApp(
+      member['nomor_wa']?.toString(),
+    );
+
+    return nomor.length >= 10;
+  }
+
+  // =========================
+  // MEMBUAT TEKS STRUK
+  // =========================
+
+  String _buatTeksStruk({
+    required String nomorFaktur,
+    required DateTime tanggal,
+    required String namaKasir,
+    required String namaPelanggan,
+    required List<Map<String, dynamic>> detail,
+    required double subtotal,
+    required double diskon,
+    required double total,
+    required String metode,
+    required double nominalBayar,
+  }) {
+    final totalItem = detail.fold<int>(
+      0,
+      (jumlah, item) =>
+          jumlah + (item['kuantitas'] as num).toInt(),
+    );
+
+    final daftarPesanan = detail.map((item) {
+      final nama = item['nama_produk'].toString();
+      final jumlah = (item['kuantitas'] as num).toInt();
+      final harga = item['harga'] as num;
+      final subtotalItem = item['subtotal'] as num;
+
+      return '$nama\n'
+          '$jumlah x ${_rupiah(harga)} = ${_rupiah(subtotalItem)}';
+    }).join('\n\n');
+
+    final kembalian = nominalBayar - total;
+
+    return '''
+================================
+          BOLON COFFEE
+Jl. Kayutangi 2, Banjarmasin Utara
+        WA: 085347346699
+================================
+
+No Faktur: $nomorFaktur
+Tanggal: ${_formatTanggal(tanggal)}
+Kasir: $namaKasir
+Pelanggan: $namaPelanggan
+
+--------------------------------
+PESANAN
+--------------------------------
+$daftarPesanan
+
+--------------------------------
+Total Item: $totalItem Pcs
+Subtotal: ${_rupiah(subtotal)}
+Diskon: - ${_rupiah(diskon)}
+Total Tagihan: ${_rupiah(total)}
+Metode: ${metode.toUpperCase()}
+Uang Bayar: ${_rupiah(nominalBayar)}
+Kembalian: ${_rupiah(kembalian)}
+================================
+
+       TERIMA KASIH SUDAH
+          BERKUNJUNG!
+
+          BOLON COFFEE
+================================
+''';
+  }
+
+  Future<void> _salinStruk(String teks) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: teks));
+
+      if (mounted) {
+        _pesan('Struk berhasil disalin.');
+      }
+    } catch (e) {
+      if (mounted) {
+        _pesan('Gagal menyalin struk: $e');
+      }
+    }
+  }
+
   // =========================
   // KERANJANG
   // =========================
 
   void _tambahProduk(Map<String, dynamic> produk) {
     final id = produk['id'] as int;
-    final stok = produk['stok'] as int;
+    final stok = (produk['stok'] as num).toInt();
     final jumlah = _keranjang[id]?['jumlah'] as int? ?? 0;
 
     if (stok <= jumlah) {
@@ -494,7 +612,7 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
         _keranjang[id]!['jumlah'] = jumlah + 1;
       } else {
         _keranjang[id] = {
-          'produk': produk,
+          'produk': Map<String, dynamic>.from(produk),
           'jumlah': 1,
         };
       }
@@ -513,7 +631,9 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
       return;
     }
 
-    final stok = item['produk']['stok'] as int;
+    final produk =
+        Map<String, dynamic>.from(item['produk'] as Map);
+    final stok = (produk['stok'] as num).toInt();
 
     if (jumlahBaru > stok) {
       _pesan('Jumlah melebihi stok tersedia.');
@@ -573,6 +693,8 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
       return;
     }
 
+    final subtotal = _subtotalNormal;
+    final diskon = _totalDiskon;
     final total = _totalBelanja;
 
     if (nominalBayar < total) {
@@ -606,13 +728,18 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
         '${sekarang.millisecond.toString().padLeft(3, '0')}';
 
     final detail = _keranjang.values.map((item) {
-      final produk = item['produk'];
+      final produk =
+          Map<String, dynamic>.from(item['produk'] as Map);
       final jumlah = item['jumlah'] as int;
-      final harga = (produk['harga_jual'] as num).toDouble();
+      final hargaNormal = _hargaNormal(produk);
+      final diskonPersen = _persentaseDiskon(produk);
+      final harga = _hargaSetelahDiskon(produk);
 
       return {
         'id_produk': produk['id'],
         'nama_produk': produk['nama_produk'],
+        'harga_normal': hargaNormal,
+        'diskon_persen': diskonPersen,
         'harga': harga,
         'kuantitas': jumlah,
         'subtotal': harga * jumlah,
@@ -624,8 +751,8 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
       'tanggal_transaksi': sekarang.toIso8601String(),
       'id_karyawan': _idKaryawanAktif,
       'id_pelanggan': _idMemberAktif,
-      'subtotal': total,
-      'diskon': 0,
+      'subtotal': subtotal,
+      'diskon': diskon,
       'total': total,
       'metode_pembayaran': metode,
       'nominal_bayar': nominalBayar,
@@ -656,6 +783,8 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
         tanggal: sekarang,
         namaKasir: namaKasir,
         detail: detail,
+        subtotal: subtotal,
+        diskon: diskon,
         total: total,
         metode: metode,
         nominalBayar: nominalBayar,
@@ -672,7 +801,99 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
   }
 
   // =========================
-  // DIALOG TRANSAKSI BERHASIL
+  // CETAK STRUK THERMAL
+  // =========================
+
+  Future<void> _cetakStrukThermal({
+    required String nomorFaktur,
+    required DateTime tanggal,
+    required String namaKasir,
+    required List<Map<String, dynamic>> detail,
+    required double subtotal,
+    required double diskon,
+    required double total,
+    required String metode,
+    required double nominalBayar,
+    required String namaPelanggan,
+  }) async {
+    try {
+      final printers = await StrukHelper.daftarPrinter();
+
+      if (!mounted) return;
+
+      if (printers.isEmpty) {
+        _pesan(
+          'Printer belum ditemukan. Pasangkan printer melalui pengaturan Bluetooth perangkat terlebih dahulu.',
+        );
+        return;
+      }
+
+      final BluetoothInfo? printer =
+          await showDialog<BluetoothInfo>(
+        context: context,
+        builder: (dialogContext) {
+          return AlertDialog(
+            title: const Text('Pilih Printer Thermal'),
+            content: SizedBox(
+              width: 350,
+              child: ListView(
+                shrinkWrap: true,
+                children: printers.map((printer) {
+                  return ListTile(
+                    leading: const Icon(Icons.print, color: brown),
+                    title: Text(printer.name),
+                    subtitle: Text(printer.macAdress),
+                    onTap: () {
+                      Navigator.pop(dialogContext, printer);
+                    },
+                  );
+                }).toList(),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Batal'),
+              ),
+            ],
+          );
+        },
+      );
+
+      if (printer == null || !mounted) return;
+
+      _pesan('Menghubungkan ke ${printer.name}...');
+
+      final terhubung = await StrukHelper.hubungkanPrinter(
+        printer.macAdress,
+      );
+
+      if (!terhubung) {
+        if (mounted) _pesan('Gagal menghubungkan printer.');
+        return;
+      }
+
+      await StrukHelper.cetakStruk(
+        nomorFaktur: nomorFaktur,
+        tanggal: tanggal,
+        namaKasir: namaKasir,
+        detail: detail,
+        subtotal: subtotal,
+        diskon: diskon,
+        total: total,
+        metode: metode,
+        nominalBayar: nominalBayar,
+        namaPelanggan: namaPelanggan,
+      );
+
+      if (mounted) _pesan('Struk berhasil dicetak!');
+    } catch (e) {
+      if (mounted) _pesan('Gagal mencetak struk: $e');
+    }
+  }
+
+  // =========================
+  // PREVIEW STRUK
   // =========================
 
   void _tampilkanTransaksiBerhasil({
@@ -680,124 +901,158 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
     required DateTime tanggal,
     required String namaKasir,
     required List<Map<String, dynamic>> detail,
+    required double subtotal,
+    required double diskon,
     required double total,
     required String metode,
     required double nominalBayar,
     Map<String, dynamic>? member,
   }) {
-    showDialog(
+    final namaPelanggan =
+        member?['nama_pelanggan']?.toString() ?? 'Pelanggan Umum';
+
+    final teksStruk = _buatTeksStruk(
+      nomorFaktur: nomorFaktur,
+      tanggal: tanggal,
+      namaKasir: namaKasir,
+      namaPelanggan: namaPelanggan,
+      detail: detail,
+      subtotal: subtotal,
+      diskon: diskon,
+      total: total,
+      metode: metode,
+      nominalBayar: nominalBayar,
+    );
+
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
-        return AlertDialog(
+        return Dialog(
+          backgroundColor: cream,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(20),
           ),
-          icon: const Icon(
-            Icons.check_circle,
-            color: Colors.green,
-            size: 55,
-          ),
-          title: const Text('Transaksi Berhasil!'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('Nomor Faktur'),
-                const SizedBox(height: 5),
-                Text(
-                  nomorFaktur,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle,
+                    color: Colors.green,
+                    size: 48,
                   ),
-                ),
-                const SizedBox(height: 15),
-                Text('Kasir: $namaKasir'),
-                if (member != null) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    'Member: ${member['nama_pelanggan']}',
-                    style: const TextStyle(
+                  const Text(
+                    'Transaksi Berhasil!',
+                    style: TextStyle(
+                      color: darkBrown,
+                      fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: brown,
                     ),
                   ),
-                  Text('Kode: ${member['kode_member']}'),
-                ] else ...[
-                  const SizedBox(height: 8),
-                  const Text('Pelanggan: Umum'),
+                  const SizedBox(height: 14),
+                  Flexible(
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.black12),
+                      ),
+                      child: SingleChildScrollView(
+                        child: SelectableText(
+                          teksStruk,
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 11,
+                            height: 1.35,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _salinStruk(teksStruk),
+                      icon: const Icon(Icons.copy),
+                      label: const Text('Salin Struk'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: darkBrown,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                      ),
+                    ),
+                  ),
+                  if (_nomorWhatsAppValid(member))
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          _kirimWhatsApp(
+                            nomorWa: member!['nomor_wa'].toString(),
+                            teksStruk: teksStruk,
+                          );
+                        },
+                        icon: const Icon(Icons.chat),
+                        label: const Text('Kirim WhatsApp'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                      ),
+                    ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        _cetakStrukThermal(
+                          nomorFaktur: nomorFaktur,
+                          tanggal: tanggal,
+                          namaKasir: namaKasir,
+                          detail: detail,
+                          subtotal: subtotal,
+                          diskon: diskon,
+                          total: total,
+                          metode: metode,
+                          nominalBayar: nominalBayar,
+                          namaPelanggan: namaPelanggan,
+                        );
+                      },
+                      icon: const Icon(Icons.print),
+                      label: const Text('Cetak 58mm'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: blue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton(
+                      onPressed: () {
+                        Navigator.pop(dialogContext);
+
+                        setState(() {
+                          _idMemberAktif = null;
+                        });
+                      },
+                      child: const Text('Transaksi Baru'),
+                    ),
+                  ),
                 ],
-                const SizedBox(height: 8),
-                Text('Total: ${_rupiah(total)}'),
-                Text(
-                  'Kembalian: ${_rupiah(nominalBayar - total)}',
-                ),
-              ],
+              ),
             ),
           ),
-          actions: [
-            // TOMBOL SELESAI
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
-              child: const Text('Selesai'),
-            ),
-
-            // TOMBOL WHATSAPP
-            if (member != null)
-              ElevatedButton.icon(
-                onPressed: () async {
-                  await _kirimWhatsApp(
-                    nomorWa: member['nomor_wa'].toString(),
-                    namaMember: member['nama_pelanggan'].toString(),
-                    nomorFaktur: nomorFaktur,
-                    tanggal: tanggal,
-                    namaKasir: namaKasir,
-                    detail: detail,
-                    total: total,
-                    metode: metode,
-                    nominalBayar: nominalBayar,
-                  );
-                },
-                icon: const Icon(Icons.chat),
-                label: const Text('WhatsApp'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
-                  foregroundColor: Colors.white,
-                ),
-              ),
-
-            // TOMBOL CETAK PDF
-            ElevatedButton.icon(
-              onPressed: () async {
-                try {
-                  await StrukHelper.cetakStruk(
-                    nomorFaktur: nomorFaktur,
-                    tanggal: tanggal,
-                    namaKasir: namaKasir,
-                    detail: detail,
-                    total: total,
-                    metode: metode,
-                    nominalBayar: nominalBayar,
-                    namaPelanggan:
-                        member?['nama_pelanggan']?.toString() ??
-                        'Pelanggan Umum',
-                  );
-                } catch (e) {
-                  if (mounted) {
-                    _pesan('Gagal membuka cetak struk: $e');
-                  }
-                }
-              },
-              icon: const Icon(Icons.print),
-              label: const Text('Cetak PDF'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: brown,
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ],
         );
       },
     );
@@ -809,94 +1064,18 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
 
   Future<void> _kirimWhatsApp({
     required String nomorWa,
-    required String namaMember,
-    required String nomorFaktur,
-    required DateTime tanggal,
-    required String namaKasir,
-    required List<Map<String, dynamic>> detail,
-    required double total,
-    required String metode,
-    required double nominalBayar,
+    required String teksStruk,
   }) async {
-    String nomor = nomorWa.replaceAll(RegExp(r'[^0-9]'), '');
+    final nomor = _nomorWhatsApp(nomorWa);
 
-    if (nomor.startsWith('0')) {
-      nomor = '62${nomor.substring(1)}';
-    } else if (nomor.startsWith('8')) {
-      nomor = '62$nomor';
-    }
-
-    if (nomor.isEmpty) {
+    if (nomor.length < 10) {
       _pesan('Nomor WhatsApp member tidak valid.');
       return;
     }
 
-    final tanggalStr =
-        '${tanggal.day.toString().padLeft(2, '0')}/'
-        '${tanggal.month.toString().padLeft(2, '0')}/'
-        '${tanggal.year} '
-        '${tanggal.hour.toString().padLeft(2, '0')}:'
-        '${tanggal.minute.toString().padLeft(2, '0')}';
-
-    final totalItem = detail.fold<int>(
-      0,
-      (jumlah, item) =>
-          jumlah + (item['kuantitas'] as num).toInt(),
-    );
-
-    final daftarPesanan = detail.map((item) {
-      final nama = item['nama_produk'].toString();
-      final jumlah = (item['kuantitas'] as num).toInt();
-      final harga = item['harga'] as num;
-      final subtotal = item['subtotal'] as num;
-
-      return '$nama\n'
-          '$jumlah x ${_rupiah(harga)} = ${_rupiah(subtotal)}';
-    }).join('\n\n');
-
-    final keteranganPembayaran =
-        metode.toLowerCase() == 'tunai'
-            ? 'Uang Diterima'
-            : 'Pembayaran';
-
-    final kembalian = nominalBayar > total
-        ? nominalBayar - total
-        : 0;
-
-    final pesan = '''
-================================
-          BOLON COFFEE
-Jl. Kayutangi 2, Banjarmasin Utara
-        WA: 085347346699
-================================
-
-No Faktur: $nomorFaktur
-Tanggal: $tanggalStr
-Kasir: $namaKasir
-Pelanggan: $namaMember
-
---------------------------------
-PESANAN
---------------------------------
-$daftarPesanan
-
---------------------------------
-Total Item: $totalItem Pcs
-Total Tagihan: ${_rupiah(total)}
-Metode: ${metode.toUpperCase()}
-$keteranganPembayaran: ${_rupiah(nominalBayar)}
-Kembalian: ${_rupiah(kembalian)}
-================================
-
-       TERIMA KASIH SUDAH
-          BERKUNJUNG!
-
-          BOLON COFFEE
-================================
-
-Terima kasih telah menjadi member BOLON COFFEE!
-Selamat menikmati kopi Anda. ☕
-''';
+    final pesan = '$teksStruk\n'
+        'Terima kasih telah menjadi member BOLON COFFEE!\n'
+        'Selamat menikmati kopi Anda. ☕';
 
     final uri = Uri.parse(
       'https://wa.me/$nomor?text=${Uri.encodeComponent(pesan)}',
@@ -912,9 +1091,7 @@ Selamat menikmati kopi Anda. ☕
         _pesan('WhatsApp tidak dapat dibuka.');
       }
     } catch (e) {
-      if (mounted) {
-        _pesan('Gagal membuka WhatsApp: $e');
-      }
+      if (mounted) _pesan('Gagal membuka WhatsApp: $e');
     }
   }
 
@@ -959,8 +1136,7 @@ Selamat menikmati kopi Anda. ☕
                           ),
                         ),
                         IconButton(
-                          onPressed: () =>
-                              Navigator.pop(sheetContext),
+                          onPressed: () => Navigator.pop(sheetContext),
                           icon: const Icon(Icons.close),
                         ),
                       ],
@@ -975,12 +1151,17 @@ Selamat menikmati kopi Anda. ☕
                               children: _keranjang.entries.map((entry) {
                                 final id = entry.key;
                                 final item = entry.value;
-                                final produk = item['produk'];
+                                final produk =
+                                    Map<String, dynamic>.from(
+                                  item['produk'] as Map,
+                                );
                                 final jumlah = item['jumlah'] as int;
 
+                                final hargaNormal = _hargaNormal(produk);
                                 final harga =
-                                    (produk['harga_jual'] as num)
-                                        .toDouble();
+                                    _hargaSetelahDiskon(produk);
+                                final diskon =
+                                    _persentaseDiskon(produk);
 
                                 return Card(
                                   color: Colors.white,
@@ -991,13 +1172,44 @@ Selamat menikmati kopi Anda. ☕
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          produk['nama_produk'],
+                                          produk['nama_produk'].toString(),
                                           style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
                                         const SizedBox(height: 5),
-                                        Text(_rupiah(harga)),
+                                        if (diskon > 0)
+                                          Text(
+                                            _rupiah(hargaNormal),
+                                            style: const TextStyle(
+                                              color: Colors.grey,
+                                              fontSize: 12,
+                                              decoration:
+                                                  TextDecoration.lineThrough,
+                                            ),
+                                          ),
+                                        Row(
+                                          children: [
+                                            Text(
+                                              _rupiah(harga),
+                                              style: const TextStyle(
+                                                color: brown,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            if (diskon > 0) ...[
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                'Diskon ${diskon.toStringAsFixed(0)}%',
+                                                style: const TextStyle(
+                                                  color: Colors.red,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
                                         Row(
                                           mainAxisAlignment:
                                               MainAxisAlignment.end,
@@ -1037,6 +1249,33 @@ Selamat menikmati kopi Anda. ☕
                             ),
                     ),
                     const Divider(),
+                    if (_totalDiskon > 0) ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Subtotal Normal'),
+                          Text(_rupiah(_subtotalNormal)),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Total Diskon',
+                            style: TextStyle(color: Colors.red),
+                          ),
+                          Text(
+                            '- ${_rupiah(_totalDiskon)}',
+                            style: const TextStyle(
+                              color: Colors.red,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Divider(),
+                    ],
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -1106,7 +1345,6 @@ Selamat menikmati kopi Anda. ☕
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                // PILIH KASIR
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                   child: Row(
@@ -1161,8 +1399,6 @@ Selamat menikmati kopi Anda. ☕
                     ],
                   ),
                 ),
-
-                // PILIH MEMBER DENGAN PENCARIAN
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                   child: InkWell(
@@ -1196,8 +1432,6 @@ Selamat menikmati kopi Anda. ☕
                     ),
                   ),
                 ),
-
-                // PENCARIAN PRODUK
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: TextField(
@@ -1217,8 +1451,6 @@ Selamat menikmati kopi Anda. ☕
                     ),
                   ),
                 ),
-
-                // KATEGORI
                 SizedBox(
                   height: 45,
                   child: ListView(
@@ -1228,9 +1460,7 @@ Selamat menikmati kopi Anda. ☕
                       final aktif = _kategori == kategori;
 
                       return Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: ChoiceChip(
                           label: Text(kategori),
                           selected: aktif,
@@ -1248,10 +1478,7 @@ Selamat menikmati kopi Anda. ☕
                     }).toList(),
                   ),
                 ),
-
                 const SizedBox(height: 10),
-
-                // DAFTAR PRODUK
                 Expanded(
                   child: _produkTampil.isEmpty
                       ? const Center(
@@ -1264,83 +1491,127 @@ Selamat menikmati kopi Anda. ☕
                             crossAxisCount: 2,
                             crossAxisSpacing: 12,
                             mainAxisSpacing: 12,
-                            childAspectRatio: 0.88,
+                            childAspectRatio: 0.65,
                           ),
                           itemCount: _produkTampil.length,
                           itemBuilder: (context, index) {
                             final produk = _produkTampil[index];
-                            final stok = produk['stok'] as int;
+                            final stok =
+                                (produk['stok'] as num).toInt();
                             final id = produk['id'] as int;
-
                             final jumlah =
                                 _keranjang[id]?['jumlah'] as int? ?? 0;
+
+                            final hargaNormal = _hargaNormal(produk);
+                            final hargaDiskon =
+                                _hargaSetelahDiskon(produk);
+                            final diskon =
+                                _persentaseDiskon(produk);
+
+                            final bisaDitambahkan = stok > jumlah;
 
                             return Card(
                               color: Colors.white,
                               elevation: 2,
+                              clipBehavior: Clip.antiAlias,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(16),
                               ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Icon(
-                                      Icons.coffee_rounded,
-                                      size: 38,
-                                      color: brown,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      produk['nama_produk'],
-                                      textAlign: TextAlign.center,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: darkBrown,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 5),
-                                    Text(
-                                      _rupiah(
-                                        produk['harga_jual'] as num,
-                                      ),
-                                      style: const TextStyle(
+                              child: InkWell(
+                                onTap: bisaDitambahkan
+                                    ? () => _tambahProduk(produk)
+                                    : () {
+                                        _pesan(
+                                          'Stok ${produk['nama_produk']} tidak mencukupi.',
+                                        );
+                                      },
+                                child: Padding(
+                                  padding: const EdgeInsets.all(10),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Icon(
+                                        Icons.coffee_rounded,
+                                        size: 38,
                                         color: brown,
-                                        fontWeight: FontWeight.bold,
                                       ),
-                                    ),
-                                    const SizedBox(height: 5),
-                                    Text(
-                                      'Stok: $stok',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: stok > 0
-                                            ? Colors.green
-                                            : Colors.red,
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        produk['nama_produk'].toString(),
+                                        textAlign: TextAlign.center,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          color: darkBrown,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    SizedBox(
-                                      width: double.infinity,
-                                      child: ElevatedButton(
-                                        onPressed: stok <= jumlah
-                                            ? null
-                                            : () => _tambahProduk(produk),
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: brown,
-                                          foregroundColor: Colors.white,
-                                          padding:
-                                              const EdgeInsets.symmetric(
-                                            vertical: 8,
+                                      const SizedBox(height: 5),
+                                      if (diskon > 0)
+                                        Text(
+                                          _rupiah(hargaNormal),
+                                          style: const TextStyle(
+                                            color: Colors.grey,
+                                            fontSize: 11,
+                                            decoration:
+                                                TextDecoration.lineThrough,
                                           ),
                                         ),
-                                        child: const Text('Tambah'),
+                                      Text(
+                                        _rupiah(hargaDiskon),
+                                        style: const TextStyle(
+                                          color: brown,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                      if (diskon > 0)
+                                        Text(
+                                          'Diskon ${diskon.toStringAsFixed(0)}%',
+                                          style: const TextStyle(
+                                            color: Colors.red,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      const SizedBox(height: 5),
+                                      Text(
+                                        'Stok: $stok',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: stok > 0
+                                              ? Colors.green
+                                              : Colors.red,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: bisaDitambahkan
+                                              ? brown
+                                              : Colors.grey.shade300,
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                        ),
+                                        child: Text(
+                                          bisaDitambahkan
+                                              ? 'Tambah'
+                                              : 'Stok Habis',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: bisaDitambahkan
+                                                ? Colors.white
+                                                : Colors.grey.shade600,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             );
@@ -1349,8 +1620,6 @@ Selamat menikmati kopi Anda. ☕
                 ),
               ],
             ),
-
-      // RINGKASAN KERANJANG
       bottomNavigationBar: Container(
         padding: const EdgeInsets.all(16),
         decoration: const BoxDecoration(
@@ -1379,6 +1648,15 @@ Selamat menikmati kopi Anda. ☕
                       fontSize: 18,
                     ),
                   ),
+                  if (_totalDiskon > 0)
+                    Text(
+                      'Hemat ${_rupiah(_totalDiskon)}',
+                      style: const TextStyle(
+                        color: Colors.red,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                 ],
               ),
             ),

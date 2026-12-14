@@ -1,6 +1,9 @@
 
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
 import '../database/database_helper.dart';
 
 class KelolaProdukPage extends StatefulWidget {
@@ -12,6 +15,7 @@ class KelolaProdukPage extends StatefulWidget {
 
 class _KelolaProdukPageState extends State<KelolaProdukPage> {
   final DatabaseHelper dbHelper = DatabaseHelper.instance;
+  final ImagePicker imagePicker = ImagePicker();
 
   List<Map<String, dynamic>> daftarProduk = [];
   bool sedangMemuat = true;
@@ -25,7 +29,6 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
     muatProduk();
   }
 
-  // Mengambil data produk dari database.
   Future<void> muatProduk() async {
     try {
       final data = await dbHelper.getProduk();
@@ -57,25 +60,54 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
   }
 
   void tampilkanPesan(String pesan) {
+    if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(pesan)),
     );
   }
 
-  // Form tambah dan edit produk.
+  double hitungHargaDiskon(double harga, double diskon) {
+    final diskonValid = diskon.clamp(0, 50);
+    final potongan = (harga * diskonValid / 100).roundToDouble();
+
+    return harga - potongan;
+  }
+
+  Future<String?> ambilFoto(ImageSource source) async {
+    try {
+      final XFile? foto = await imagePicker.pickImage(
+        source: source,
+        imageQuality: 70,
+        maxWidth: 1200,
+      );
+
+      if (foto == null) return null;
+
+      final bytes = await foto.readAsBytes();
+      return base64Encode(bytes);
+    } catch (e) {
+      if (mounted) {
+        tampilkanPesan('Gagal mengambil foto: $e');
+      }
+
+      return null;
+    }
+  }
+
   void tampilkanFormProduk({Map<String, dynamic>? produk}) {
     final formKey = GlobalKey<FormState>();
 
     final kodeController = TextEditingController(
-      text: produk?['kode_produk'] ?? '',
+      text: produk?['kode_produk']?.toString() ?? '',
     );
 
     final namaController = TextEditingController(
-      text: produk?['nama_produk'] ?? '',
+      text: produk?['nama_produk']?.toString() ?? '',
     );
 
     final deskripsiController = TextEditingController(
-      text: produk?['deskripsi'] ?? '',
+      text: produk?['deskripsi']?.toString() ?? '',
     );
 
     final modalController = TextEditingController(
@@ -84,6 +116,10 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
 
     final hargaController = TextEditingController(
       text: produk?['harga_jual']?.toString() ?? '',
+    );
+
+    final diskonController = TextEditingController(
+      text: (produk?['diskon'] ?? 0).toString(),
     );
 
     final stokController = TextEditingController(
@@ -107,205 +143,516 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
         ? produk!['kategori']
         : 'Coffee';
 
+    String? gambarBase64 = produk?['gambar_url']?.toString();
+
+    bool sedangMemilihFoto = false;
+    bool sedangMenyimpan = false;
+    bool dialogMasihAktif = true;
+
+    double hargaNormal =
+        double.tryParse(hargaController.text) ?? 0;
+
+    double persentaseDiskon =
+        double.tryParse(diskonController.text) ?? 0;
+
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (dialogContext) {
         return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: krem,
-              title: Text(
-                produk == null ? 'Tambah Produk' : 'Edit Produk',
-                style: TextStyle(
-                  color: cokelat,
-                  fontWeight: FontWeight.bold,
+          builder: (dialogContext, setDialogState) {
+            void perbaruiHarga() {
+              if (!dialogMasihAktif) return;
+
+              setDialogState(() {
+                hargaNormal =
+                    double.tryParse(hargaController.text) ?? 0;
+
+                persentaseDiskon =
+                    double.tryParse(diskonController.text) ?? 0;
+              });
+            }
+
+            Future<void> prosesAmbilFoto(
+              ImageSource source,
+            ) async {
+              if (sedangMemilihFoto || sedangMenyimpan) return;
+
+              setDialogState(() {
+                sedangMemilihFoto = true;
+              });
+
+              final hasil = await ambilFoto(source);
+
+              if (!dialogContext.mounted || !dialogMasihAktif) {
+                return;
+              }
+
+              setDialogState(() {
+                if (hasil != null) {
+                  gambarBase64 = hasil;
+                }
+
+                sedangMemilihFoto = false;
+              });
+            }
+
+            Widget previewFoto() {
+              if (gambarBase64 == null || gambarBase64!.isEmpty) {
+                return Container(
+                  height: 160,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD7B899)
+                        .withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFFD7B899),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.add_a_photo_outlined,
+                        size: 42,
+                        color: cokelat,
+                      ),
+                      const SizedBox(height: 8),
+                      const Text('Belum ada foto produk'),
+                    ],
+                  ),
+                );
+              }
+
+              try {
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.memory(
+                    base64Decode(gambarBase64!),
+                    height: 180,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) {
+                      return Container(
+                        height: 160,
+                        color: Colors.grey.shade200,
+                        child: const Center(
+                          child: Text('Foto tidak dapat ditampilkan'),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              } catch (_) {
+                return Container(
+                  height: 160,
+                  color: Colors.grey.shade200,
+                  child: const Center(
+                    child: Text('Format foto tidak valid'),
+                  ),
+                );
+              }
+            }
+
+            final hargaAkhir = hitungHargaDiskon(
+              hargaNormal,
+              persentaseDiskon,
+            );
+
+            return PopScope(
+              canPop: !sedangMenyimpan && !sedangMemilihFoto,
+              child: AlertDialog(
+                backgroundColor: krem,
+                title: Text(
+                  produk == null ? 'Tambah Produk' : 'Edit Produk',
+                  style: TextStyle(
+                    color: cokelat,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              content: SizedBox(
-                width: 450,
-                child: SingleChildScrollView(
-                  child: Form(
-                    key: formKey,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        field(kodeController, 'Kode Produk'),
-                        field(namaController, 'Nama Produk'),
-                        const SizedBox(height: 12),
+                content: SizedBox(
+                  width: 450,
+                  child: SingleChildScrollView(
+                    child: Form(
+                      key: formKey,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          previewFoto(),
+                          const SizedBox(height: 12),
 
-                        DropdownButtonFormField<String>(
-                          initialValue: kategori,
-                          decoration: const InputDecoration(
-                            labelText: 'Kategori',
-                            border: OutlineInputBorder(),
+                          if (sedangMemilihFoto)
+                            const Padding(
+                              padding: EdgeInsets.all(8),
+                              child: CircularProgressIndicator(),
+                            )
+                          else
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: sedangMenyimpan
+                                        ? null
+                                        : () => prosesAmbilFoto(
+                                              ImageSource.camera,
+                                            ),
+                                    icon: const Icon(
+                                      Icons.camera_alt_outlined,
+                                    ),
+                                    label: const Text('Kamera'),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: sedangMenyimpan
+                                        ? null
+                                        : () => prosesAmbilFoto(
+                                              ImageSource.gallery,
+                                            ),
+                                    icon: const Icon(
+                                      Icons.photo_library_outlined,
+                                    ),
+                                    label: const Text('Galeri'),
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                          if (gambarBase64 != null &&
+                              gambarBase64!.isNotEmpty)
+                            TextButton.icon(
+                              onPressed: sedangMenyimpan ||
+                                      sedangMemilihFoto
+                                  ? null
+                                  : () {
+                                      setDialogState(() {
+                                        gambarBase64 = null;
+                                      });
+                                    },
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                color: Colors.red,
+                              ),
+                              label: const Text(
+                                'Hapus Foto',
+                                style: TextStyle(color: Colors.red),
+                              ),
+                            ),
+
+                          const SizedBox(height: 12),
+
+                          field(kodeController, 'Kode Produk'),
+                          field(namaController, 'Nama Produk'),
+
+                          const SizedBox(height: 12),
+
+                          DropdownButtonFormField<String>(
+                            initialValue: kategori,
+                            decoration: const InputDecoration(
+                              labelText: 'Kategori',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: kategoriList.map((item) {
+                              return DropdownMenuItem<String>(
+                                value: item,
+                                child: Text(item),
+                              );
+                            }).toList(),
+                            onChanged: sedangMenyimpan
+                                ? null
+                                : (value) {
+                                    if (value != null) {
+                                      setDialogState(() {
+                                        kategori = value;
+                                      });
+                                    }
+                                  },
                           ),
-                          items: kategoriList.map((item) {
-                            return DropdownMenuItem<String>(
-                              value: item,
-                              child: Text(item),
-                            );
-                          }).toList(),
-                          onChanged: (value) {
-                            if (value != null) {
-                              setDialogState(() {
-                                kategori = value;
-                              });
-                            }
-                          },
-                        ),
 
-                        const SizedBox(height: 12),
-                        field(
-                          deskripsiController,
-                          'Deskripsi Produk',
-                          requiredField: false,
-                        ),
-                        field(
-                          modalController,
-                          'Harga Modal',
-                          number: true,
-                        ),
-                        field(
-                          hargaController,
-                          'Harga Jual',
-                          number: true,
-                        ),
-                        field(
-                          stokController,
-                          'Stok Produk',
-                          number: true,
-                          integerOnly: true,
-                        ),
-                        field(
-                          stokMinimumController,
-                          'Stok Minimum',
-                          number: true,
-                          integerOnly: true,
-                        ),
-                      ],
+                          const SizedBox(height: 12),
+
+                          field(
+                            deskripsiController,
+                            'Deskripsi Produk',
+                            requiredField: false,
+                          ),
+
+                          field(
+                            modalController,
+                            'Harga Modal',
+                            number: true,
+                          ),
+
+                          field(
+                            hargaController,
+                            'Harga Jual Normal',
+                            number: true,
+                            onChanged: (_) => perbaruiHarga(),
+                          ),
+
+                          field(
+                            diskonController,
+                            'Diskon Produk (%)',
+                            number: true,
+                            onChanged: (_) => perbaruiHarga(),
+                            maxValue: 50,
+                          ),
+
+                          Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(top: 14),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: const Color(0xFFD7B899),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Preview Harga Produk',
+                                  style: TextStyle(
+                                    color: cokelat,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Harga normal'),
+                                    Text(formatRupiah(hargaNormal)),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Potongan harga'),
+                                    Text(
+                                      '- ${formatRupiah(hargaNormal - hargaAkhir)}',
+                                      style: const TextStyle(
+                                        color: Colors.red,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Divider(height: 20),
+                                const Text(
+                                  'Harga setelah diskon',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  formatRupiah(hargaAkhir),
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                    color: persentaseDiskon > 0
+                                        ? Colors.green.shade700
+                                        : cokelat,
+                                  ),
+                                ),
+                                if (persentaseDiskon > 0)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Text(
+                                      'Diskon ${persentaseDiskon.toStringAsFixed(0)}% aktif',
+                                      style: TextStyle(
+                                        color: Colors.green.shade700,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+
+                          field(
+                            stokController,
+                            'Stok Produk',
+                            number: true,
+                            integerOnly: true,
+                          ),
+
+                          field(
+                            stokMinimumController,
+                            'Stok Minimum',
+                            number: true,
+                            integerOnly: true,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(dialogContext);
-                    kodeController.dispose();
-                    namaController.dispose();
-                    deskripsiController.dispose();
-                    modalController.dispose();
-                    hargaController.dispose();
-                    stokController.dispose();
-                    stokMinimumController.dispose();
-                  },
-                  child: const Text('Batal'),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: cokelat,
-                    foregroundColor: Colors.white,
+                actions: [
+                  TextButton(
+                    onPressed: sedangMenyimpan || sedangMemilihFoto
+                        ? null
+                        : () {
+                            Navigator.of(dialogContext).pop();
+                          },
+                    child: const Text('Batal'),
                   ),
-                  onPressed: () async {
-                    if (!formKey.currentState!.validate()) return;
 
-                    final hargaModal =
-                        double.tryParse(modalController.text) ?? 0;
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: cokelat,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: sedangMenyimpan || sedangMemilihFoto
+                        ? null
+                        : () async {
+                            if (!formKey.currentState!.validate()) {
+                              return;
+                            }
 
-                    final hargaJual =
-                        double.tryParse(hargaController.text) ?? 0;
+                            final hargaModal =
+                                double.tryParse(modalController.text) ?? 0;
 
-                    final stok =
-                        int.tryParse(stokController.text) ?? 0;
+                            final hargaJual =
+                                double.tryParse(hargaController.text) ?? 0;
 
-                    final stokMinimum =
-                        int.tryParse(stokMinimumController.text) ?? 0;
+                            final diskon =
+                                double.tryParse(diskonController.text) ?? 0;
 
-                    final data = {
-                      'kode_produk': kodeController.text.trim(),
-                      'nama_produk': namaController.text.trim(),
-                      'kategori': kategori,
-                      'deskripsi': deskripsiController.text.trim(),
-                      'harga_modal': hargaModal,
-                      'harga_jual': hargaJual,
-                      'stok': stok,
-                      'stok_minimum': stokMinimum,
-                      'aktif': 1,
-                      'updated_at': DateTime.now().toIso8601String(),
-                    };
+                            final stok =
+                                int.tryParse(stokController.text) ?? 0;
 
-                    try {
-                      if (produk == null) {
-                        await dbHelper.insertProduk(data);
-                      } else {
-                        await dbHelper.updateProduk(
-                          produk['id'] as int,
-                          data,
-                        );
-                      }
+                            final stokMinimum =
+                                int.tryParse(stokMinimumController.text) ?? 0;
 
-                      // Pastikan dialog masih aktif sebelum ditutup.
-                      if (!dialogContext.mounted) return;
+                            if (diskon > 50) {
+                              tampilkanPesan(
+                                'Diskon maksimal adalah 50%.',
+                              );
+                              return;
+                            }
 
-                      Navigator.pop(dialogContext);
+                            final data = {
+                              'kode_produk': kodeController.text.trim(),
+                              'nama_produk': namaController.text.trim(),
+                              'kategori': kategori,
+                              'deskripsi': deskripsiController.text.trim(),
+                              'harga_modal': hargaModal,
+                              'harga_jual': hargaJual,
+                              'diskon': diskon,
+                              'stok': stok,
+                              'stok_minimum': stokMinimum,
+                              'gambar_url': gambarBase64,
+                              'aktif': 1,
+                              'updated_at':
+                                  DateTime.now().toIso8601String(),
+                            };
 
-                      // Pastikan halaman masih aktif sebelum memakai context.
-                      if (!mounted) return;
+                            setDialogState(() {
+                              sedangMenyimpan = true;
+                            });
 
-                      tampilkanPesan(
-                        produk == null
-                            ? 'Produk berhasil ditambahkan!'
-                            : 'Produk berhasil diperbarui!',
-                      );
+                            try {
+                              if (produk == null) {
+                                await dbHelper.insertProduk(data);
+                              } else {
+                                await dbHelper.updateProduk(
+                                  produk['id'] as int,
+                                  data,
+                                );
+                              }
 
-                      await muatProduk();
-                    } catch (e) {
-                      if (!mounted) return;
+                              if (!dialogContext.mounted) return;
 
-                      tampilkanPesan(
-                        'Gagal menyimpan produk. Pastikan kode produk tidak sama.',
-                      );
-                    } finally {
-                      kodeController.dispose();
-                      namaController.dispose();
-                      deskripsiController.dispose();
-                      modalController.dispose();
-                      hargaController.dispose();
-                      stokController.dispose();
-                      stokMinimumController.dispose();
-                    }
-                  },
-                  child: const Text('Simpan'),
-                ),
-              ],
+                              Navigator.of(dialogContext).pop();
+
+                              if (!mounted) return;
+
+                              tampilkanPesan(
+                                produk == null
+                                    ? 'Produk berhasil ditambahkan!'
+                                    : 'Produk berhasil diperbarui!',
+                              );
+
+                              await muatProduk();
+                            } catch (e) {
+                              if (!dialogContext.mounted) return;
+
+                              setDialogState(() {
+                                sedangMenyimpan = false;
+                              });
+
+                              tampilkanPesan(
+                                'Gagal menyimpan produk: $e',
+                              );
+                            }
+                          },
+                    child: sedangMenyimpan
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text('Simpan'),
+                  ),
+                ],
+              ),
             );
           },
         );
       },
-    );
+    ).whenComplete(() {
+      dialogMasihAktif = false;
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        kodeController.dispose();
+        namaController.dispose();
+        deskripsiController.dispose();
+        modalController.dispose();
+        hargaController.dispose();
+        diskonController.dispose();
+        stokController.dispose();
+        stokMinimumController.dispose();
+      });
+    });
   }
 
-  // Komponen input form.
   Widget field(
     TextEditingController controller,
     String label, {
     bool number = false,
     bool integerOnly = false,
     bool requiredField = true,
+    double? maxValue,
+    ValueChanged<String>? onChanged,
   }) {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: TextFormField(
         controller: controller,
+        onChanged: onChanged,
         keyboardType: number
             ? const TextInputType.numberWithOptions(decimal: true)
             : TextInputType.text,
         decoration: InputDecoration(
           labelText: label,
           border: const OutlineInputBorder(),
+          suffixText: label == 'Diskon Produk (%)' ? '%' : null,
         ),
         validator: (value) {
-          if (!requiredField && (value == null || value.trim().isEmpty)) {
+          if (!requiredField &&
+              (value == null || value.trim().isEmpty)) {
             return null;
           }
 
@@ -321,6 +668,10 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
             if (angka == null || angka < 0) {
               return 'Masukkan angka yang valid';
             }
+
+            if (maxValue != null && angka > maxValue) {
+              return 'Maksimal ${maxValue.toStringAsFixed(0)}%';
+            }
           }
 
           return null;
@@ -329,8 +680,9 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
     );
   }
 
-  // Konfirmasi penghapusan produk.
-  Future<void> hapusProduk(Map<String, dynamic> produk) async {
+  Future<void> hapusProduk(
+    Map<String, dynamic> produk,
+  ) async {
     final konfirmasi = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -341,7 +693,9 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
               child: const Text('Batal'),
             ),
             ElevatedButton(
@@ -349,7 +703,9 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
                 backgroundColor: Colors.red,
                 foregroundColor: Colors.white,
               ),
-              onPressed: () => Navigator.pop(dialogContext, true),
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
               child: const Text('Hapus'),
             ),
           ],
@@ -375,8 +731,61 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
     }
   }
 
-  // Tampilan kartu produk.
+  Widget gambarProduk(Map<String, dynamic> produk) {
+    final gambar = produk['gambar_url']?.toString();
+
+    if (gambar == null || gambar.isEmpty) {
+      return CircleAvatar(
+        radius: 28,
+        backgroundColor: const Color(0xFFD7B899),
+        child: Icon(
+          Icons.coffee,
+          color: cokelat,
+          size: 28,
+        ),
+      );
+    }
+
+    try {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.memory(
+          base64Decode(gambar),
+          width: 58,
+          height: 58,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) {
+            return CircleAvatar(
+              backgroundColor: const Color(0xFFD7B899),
+              child: Icon(
+                Icons.coffee,
+                color: cokelat,
+              ),
+            );
+          },
+        ),
+      );
+    } catch (_) {
+      return CircleAvatar(
+        backgroundColor: const Color(0xFFD7B899),
+        child: Icon(
+          Icons.coffee,
+          color: cokelat,
+        ),
+      );
+    }
+  }
+
   Widget kartuProduk(Map<String, dynamic> produk) {
+    final hargaNormal =
+        (produk['harga_jual'] as num).toDouble();
+
+    final diskon =
+        (produk['diskon'] as num?)?.toDouble() ?? 0;
+
+    final hargaAkhir =
+        hitungHargaDiskon(hargaNormal, diskon);
+
     return Card(
       color: Colors.white,
       elevation: 2,
@@ -391,10 +800,7 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
           children: [
             Row(
               children: [
-                CircleAvatar(
-                  backgroundColor: const Color(0xFFD7B899),
-                  child: Icon(Icons.coffee, color: cokelat),
-                ),
+                gambarProduk(produk),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -449,14 +855,40 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
                       'Harga Jual',
                       style: TextStyle(color: Colors.grey),
                     ),
-                    Text(
-                      formatRupiah(produk['harga_jual']),
-                      style: TextStyle(
-                        color: cokelat,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                    if (diskon > 0) ...[
+                      Text(
+                        formatRupiah(hargaNormal),
+                        style: const TextStyle(
+                          color: Colors.grey,
+                          fontSize: 12,
+                          decoration: TextDecoration.lineThrough,
+                        ),
                       ),
-                    ),
+                      Text(
+                        formatRupiah(hargaAkhir),
+                        style: const TextStyle(
+                          color: Colors.green,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                      Text(
+                        'Diskon ${diskon.toStringAsFixed(0)}%',
+                        style: const TextStyle(
+                          color: Colors.red,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ] else
+                      Text(
+                        formatRupiah(hargaNormal),
+                        style: TextStyle(
+                          color: cokelat,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
                   ],
                 ),
                 Column(
@@ -506,7 +938,9 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
         ],
       ),
       body: sedangMemuat
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
           : daftarProduk.isEmpty
               ? const Center(
                   child: Column(
@@ -525,7 +959,9 @@ class _KelolaProdukPageState extends State<KelolaProdukPage> {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      Text('Tambahkan menu BOLON COFFEE kamu.'),
+                      Text(
+                        'Tambahkan menu BOLON COFFEE kamu.',
+                      ),
                     ],
                   ),
                 )

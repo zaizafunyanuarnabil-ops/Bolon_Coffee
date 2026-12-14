@@ -42,7 +42,10 @@ dependencies:
   printing: ^5.15.1
   url_launcher: ^6.3.3
   cryptography: ^2.7.0
-
+  image_picker: ^1.2.4
+  geolocator: ^14.2.0
+  print_bluetooth_thermal: ^1.2.5
+  esc_pos_utils_plus: ^2.0.4
 dev_dependencies:
   flutter_test:
     sdk: flutter
