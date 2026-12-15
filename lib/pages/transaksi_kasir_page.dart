@@ -1,4 +1,6 @@
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -64,9 +66,6 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
 
     if (!mounted) return;
 
-    // Listener dipasang setelah pemuatan awal selesai.
-    // Ini mencegah proses penambahan kasir default memicu
-    // pemuatan ulang berulang kali.
     DatabaseHelper.perubahanData.addListener(_onPerubahanData);
   }
 
@@ -109,7 +108,6 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
 
       if (!mounted) return;
 
-      // Sinkronkan isi keranjang dengan data produk terbaru.
       final produkTerbaru = {
         for (final item in data) item['id'] as int: item,
       };
@@ -119,7 +117,6 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
       for (final id in idKeranjang) {
         final produk = produkTerbaru[id];
 
-        // Produk yang sudah dihapus dikeluarkan dari keranjang.
         if (produk == null) {
           _keranjang.remove(id);
           continue;
@@ -128,7 +125,6 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
         final stok = (produk['stok'] as num).toInt();
         final jumlah = _keranjang[id]!['jumlah'] as int;
 
-        // Jika stok berkurang, sesuaikan jumlah keranjang.
         if (stok <= 0) {
           _keranjang.remove(id);
           continue;
@@ -138,7 +134,6 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
           _keranjang[id]!['jumlah'] = stok;
         }
 
-        // Perbarui harga, diskon, nama, dan data produk lainnya.
         _keranjang[id]!['produk'] =
             Map<String, dynamic>.from(produk);
       }
@@ -211,8 +206,6 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
       setState(() {
         _member = data;
 
-        // Jika member yang dipilih sudah tidak ada,
-        // kembalikan pilihan menjadi pelanggan umum.
         final memberMasihAda = data.any(
           (item) => item['id'] == _idMemberAktif,
         );
@@ -225,6 +218,63 @@ class _TransaksiKasirPageState extends State<TransaksiKasirPage> {
       if (!mounted) return;
       _pesan('Gagal memuat data member: $e');
     }
+  }
+
+  // =========================
+  // FOTO PRODUK
+  // =========================
+
+  Widget _gambarProduk(Map<String, dynamic> produk) {
+    final gambar = produk['gambar_url']?.toString().trim() ?? '';
+
+    if (gambar.isEmpty) {
+      return _placeholderGambar();
+    }
+
+    try {
+      String dataGambar = gambar;
+
+      // Mendukung Base64 biasa maupun format data URI.
+      if (dataGambar.startsWith('data:image') &&
+          dataGambar.contains(',')) {
+        dataGambar = dataGambar.split(',').last;
+      }
+
+      dataGambar = dataGambar.replaceAll(RegExp(r'\s+'), '');
+
+      final bytes = base64Decode(base64.normalize(dataGambar));
+
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Image.memory(
+          bytes,
+          width: double.infinity,
+          height: 100,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) {
+            return _placeholderGambar();
+          },
+        ),
+      );
+    } catch (e) {
+      return _placeholderGambar();
+    }
+  }
+
+  Widget _placeholderGambar() {
+    return Container(
+      width: double.infinity,
+      height: 100,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1E8DF),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Icon(
+        Icons.coffee_rounded,
+        size: 45,
+        color: brown,
+      ),
+    );
   }
 
   // =========================
@@ -783,8 +833,6 @@ Kembalian: ${_rupiah(kembalian)}
       return;
     }
 
-    // Ambil ulang data sebelum transaksi agar harga dan stok
-    // yang dipakai tidak berasal dari data keranjang yang sudah lama.
     try {
       final produkTerbaru =
           await DatabaseHelper.instance.getProduk();
@@ -911,10 +959,6 @@ Kembalian: ${_rupiah(kembalian)}
         _keranjang.clear();
         _menyimpan = false;
       });
-
-      // DatabaseHelper.simpanTransaksi sudah memicu
-      // perubahanData setelah transaksi berhasil.
-      // Listener akan memperbarui stok secara otomatis.
 
       _tampilkanTransaksiBerhasil(
         nomorFaktur: nomorFaktur,
@@ -1631,7 +1675,7 @@ Kembalian: ${_rupiah(kembalian)}
                             crossAxisCount: 2,
                             crossAxisSpacing: 12,
                             mainAxisSpacing: 12,
-                            childAspectRatio: 0.65,
+                            childAspectRatio: 0.58,
                           ),
                           itemCount: _produkTampil.length,
                           itemBuilder: (context, index) {
@@ -1670,11 +1714,7 @@ Kembalian: ${_rupiah(kembalian)}
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      const Icon(
-                                        Icons.coffee_rounded,
-                                        size: 38,
-                                        color: brown,
-                                      ),
+                                      _gambarProduk(produk),
                                       const SizedBox(height: 8),
                                       Text(
                                         produk['nama_produk'].toString(),
